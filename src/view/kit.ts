@@ -45,18 +45,6 @@ export function joint(parent: THREE.Object3D, x = 0, y = 0, z = 0) {
   return g;
 }
 
-export function rockShape(w: number, h: number, d: number, seed: number, rough = 0.26, detail = 1) {
-  const g = new THREE.IcosahedronGeometry(1, detail);
-  const p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
-    const k = 1 - rough * noise(Math.round(x * 40) + seed, Math.round(y * 40), Math.round(z * 40));
-    p.setXYZ(i, x * k * w, y * k * h, z * k * d);
-  }
-  g.computeVertexNormals();
-  return g;
-}
-
 export const lathe = (points: [number, number][], segments = 20, start = 0, length = Math.PI * 2) =>
   new THREE.LatheGeometry(points.map(([r, y]) => new THREE.Vector2(r, y)), segments, start, length);
 
@@ -100,6 +88,8 @@ export type Pose = {
   // 0 alive, 1 gone
   dead: number;
   hp: number;
+  // champion screen: look at the camera
+  portrait?: boolean;
 };
 export type Rig = { root: THREE.Group; height: number; update: (dt: number, pose: Pose) => void };
 

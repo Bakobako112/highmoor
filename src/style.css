@@ -92,7 +92,7 @@ dialog { background: var(--plum); color: var(--bone); border: 0; border-radius: 
 dialog::backdrop { background: #1d1524b3; }
 dialog h2 { font-size: 40px; color: var(--gold); }
 dl { display: grid; grid-template-columns: auto 1fr; gap: 5px 20px; margin: 17px 0; } dt { font-weight: 700; } dd { margin: 0; color: #e2d6df; }
-dialog .row { margin-top: 20px; }
+dialog .row { margin-top: 20px; } .credit { margin-top: 18px; font-size: 15px; color: var(--soft); }
 #end { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; text-align: center; gap: 15px; padding: 20px; background: radial-gradient(#1d1524b3, #1d1524f2); }
 #end h2 { font-size: clamp(50px, 9vw, 104px); color: var(--gold); } #end.lost h2 { color: var(--them); }
 #end-stats { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 36px; margin: 8px 0 14px; } #end-stats b { display: block; font: 700 38px/1 Grenze, Georgia, serif; }

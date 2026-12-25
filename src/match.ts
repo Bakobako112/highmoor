@@ -9,6 +9,7 @@ import { createHud } from "./ui/hud";
 import { SHAPES } from "./view/effects";
 import { ease, halo, light, mat, TEAM_COLOR, type Rig } from "./view/kit";
 import { buildLantern, buildWatchfire } from "./view/models/others";
+import { flame } from "./view/surface";
 import { RIGS, type Stage } from "./view/stage";
 
 const TICK = 1 / 60;
@@ -292,12 +293,12 @@ export function createMatch(stage: Stage, mine: string, theirs: string, skill: S
     sync(fires, world.patches, (f) => {
       const g = new THREE.Group();
       const pool = new THREE.Mesh(SHAPES.disc, light("#ff7a26", 0.3)); pool.scale.setScalar(f.radius); g.add(pool);
-      for (let i = 0; i < 12; i++) { const a = i * 2.4, r = f.radius * Math.sqrt((i + 0.5) / 12) * 0.92; const c = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.95, 6, 1, true), light(i % 3 ? "#ff9a3d" : "#ffe2a0", 0.55)); c.position.set(Math.cos(a) * r, 0.4, Math.sin(a) * r); g.add(c); }
+      for (let i = 0; i < 12; i++) { const a = i * 2.4, r = f.radius * Math.sqrt((i + 0.5) / 12) * 0.92; const c = flame("#ff8a30", 0.9, 1.3); c.position.set(Math.cos(a) * r, 0, Math.sin(a) * r); g.add(c); }
       return g;
     }, (f, g) => {
       g.position.set(f.pos.x, 0.1, f.pos.z);
       const fade = Math.min(1, (f.until - now) * 2);
-      g.children.forEach((c, i) => { if (i) c.scale.set(fade, (0.7 + Math.sin(now * 9 + i * 2) * 0.35) * fade, fade); });
+      g.children.forEach((c, i) => { if (i) c.scale.set(0.95, (1.1 + Math.sin(i * 5) * 0.35) * fade + 0.01, 1); });
     });
   }
   function sync<T extends { id: number }, O extends THREE.Object3D>(have: Map<number, O>, want: T[], make: (t: T) => O, place: (t: T, o: O) => void) {

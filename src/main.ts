@@ -13,7 +13,8 @@ import { createStage, RIGS } from "./view/stage";
 import type { Rig } from "./view/kit";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-const stage = createStage($<HTMLCanvasElement>("view"));
+const start = $<HTMLButtonElement>("start");
+const stage = await createStage($<HTMLCanvasElement>("view"), (part) => { start.textContent = `Loading ${Math.round(part * 100)}%`; });
 let picked = "oru", match: Match | null = null, last = performance.now(), clock = 0, muted = false;
 
 // champion screen: the real model, standing on the moor
@@ -95,19 +96,19 @@ function frame(now: number) {
   if (match) match.frame(dt);
   else {
     const narrow = innerWidth < 1080, rig = models.get(picked), t = clock - shownAt;
-    const cast = t > 0.5 && t < 2 ? { key: picked === "oru" ? "q" : "r", t: (t - 0.5) / 1.5 } : null;
-    rig?.update(dt, { time: clock, moving: 0, swing: -1, cast, shield: false, stunned: false, dashing: false, dead: 0, hp: 1 });
+    const cast = picked === "oru" && t > 0.5 && t < 2 ? { key: "q", t: (t - 0.5) / 1.5 } : null;
+    rig?.update(dt, { time: clock, moving: 0, swing: -1, cast, shield: false, stunned: false, dashing: false, dead: 0, hp: 1, portrait: true });
     const tall = Math.max(0.98, (rig?.height ?? 3) / 3.7), turn = Math.sin(clock * 0.14) * 0.22;
-    const far = (narrow ? 10.5 : picked === "maren" ? 9.4 : 8.6) * (0.35 + tall * 0.65);
-    stage.camera.position.set(Math.sin(turn) * far, 1.15 + tall * 0.5, -1.5 + Math.cos(turn) * far);
-    stage.camera.lookAt(0, (narrow ? 0.5 : picked === "maren" ? 2.05 : 1.75) * tall, -1.5);
-    stage.moor.update(clock, stage.scene.position);
+    const far = (narrow ? (picked === "maren" ? 5.4 : 10.5) : picked === "maren" ? 4.3 : 8.6) * (0.35 + tall * 0.65);
+    stage.camera.position.set(Math.sin(turn) * far, picked === "maren" ? 2.05 : 1.15 + tall * 0.5, -1.5 + Math.cos(turn) * far);
+    stage.camera.lookAt(0, (narrow ? (picked === "maren" ? 1.35 : 0.5) : picked === "maren" ? 2.06 : 1.75) * tall, -1.5);
+    stage.moor.update(clock, stage.scene.position, true);
     stage.effects.update(dt);
   }
   stage.render(dt);
 }
 
 show("oru");
-$<HTMLButtonElement>("start").disabled = false;
-$("start").textContent = "Enter the moor";
+start.disabled = false;
+start.textContent = "Enter the moor";
 requestAnimationFrame(frame);

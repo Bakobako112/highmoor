@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { Vec } from "../sim/types";
-import { glow, halo, light, mat, mesh, noise, rockShape } from "./kit";
+import { glow, halo, light, mat, mesh, noise } from "./kit";
+import { boulder, flame, stone } from "./surface";
 
 type Effect = { object: THREE.Object3D; age: number; life: number; update: (t: number, dt: number) => void };
 
@@ -54,9 +55,9 @@ export function createEffects(scene: THREE.Scene) {
       (wave.material as THREE.MeshBasicMaterial).opacity = 0.9 * (1 - t);
       (fill.material as THREE.MeshBasicMaterial).opacity = 0.32 * (1 - t) ** 2;
     });
-    const flash = halo(color, radius * 2.6, 0.9);
+    const flash = halo(color, radius * 2.2, 0.45);
     flash.position.set(pos.x, 0.9, pos.z);
-    add(flash, 0.28, (t) => { flash.material.opacity = 0.9 * (1 - t); });
+    add(flash, 0.28, (t) => { flash.material.opacity = 0.45 * (1 - t); });
   }
 
   function slam(pos: Vec, radius: number) {
@@ -65,7 +66,7 @@ export function createEffects(scene: THREE.Scene) {
     g.position.set(pos.x, 0, pos.z);
     const rocks = Array.from({ length: 16 }, (_, i) => {
       const a = (i / 16) * Math.PI * 2 + noise(i, 1) * 0.3, r = radius * (0.35 + noise(i, 2) * 0.6), s = 0.22 + noise(i, 3) * 0.38;
-      const m = mesh(rockShape(s, s * 1.5, s, i + 900), mat("#6b6575", { flat: true, rough: 1 }), g, Math.cos(a) * r, 0, Math.sin(a) * r);
+      const m = mesh(boulder(s, s * 1.5, s, (i % 6) + 50, 5), stone({ color: "#a39d99", scale: 0.6 }), g, Math.cos(a) * r, 0, Math.sin(a) * r);
       m.rotation.set(Math.sin(a) * 0.5, a, -Math.cos(a) * 0.5);
       return m;
     });
@@ -88,12 +89,14 @@ export function createEffects(scene: THREE.Scene) {
     mark.position.set(pos.x, 0.12, pos.z);
     mark.scale.setScalar(radius);
     const g = new THREE.Group();
-    const iron = mat("#3b3842", { rough: 0.5, metal: 0.6 });
+    const iron = mat("#26252a", { rough: 0.45, metal: 0.85 });
     for (const side of [-1, 1]) {
       const post = new THREE.Group();
-      mesh(new THREE.CylinderGeometry(0.06, 0.11, 2.7, 8), iron, post, 0, 1.35);
-      mesh(new THREE.CylinderGeometry(0.2, 0.13, 0.42, 6), mat("#ffc46b", { glow: 2.6 }), post, 0, 2.9).castShadow = false;
-      mesh(new THREE.ConeGeometry(0.27, 0.22, 6), iron, post, 0, 3.22);
+      mesh(new THREE.CylinderGeometry(0.045, 0.085, 2.7, 16), iron, post, 0, 1.35);
+      mesh(new THREE.CylinderGeometry(0.17, 0.11, 0.38, 20), mat("#ffb765", { glow: 3 }), post, 0, 2.9).castShadow = false;
+      mesh(new THREE.ConeGeometry(0.24, 0.2, 24), iron, post, 0, 3.18);
+      mesh(new THREE.SphereGeometry(0.035, 12, 8), iron, post, 0, 3.3);
+      mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.04, 20), iron, post, 0, 2.7);
       const shine = halo("#ffb04a", 2.4, 0.7);
       shine.position.y = 2.9;
       post.add(shine);
@@ -111,9 +114,9 @@ export function createEffects(scene: THREE.Scene) {
   function flames(pos: Vec, radius: number, color: string, y = 0) {
     for (let i = 0; i < 9; i++) {
       const a = (i / 9) * Math.PI * 2, r = radius * (0.25 + noise(i, 9) * 0.6);
-      const m = plain(new THREE.ConeGeometry(0.3, 1.9, 7, 1, true), light(i % 3 ? color : "#fff0c8", 0.6));
+      const m = flame(color, 1.5, 2.6);
       m.position.set(pos.x + Math.cos(a) * r, y, pos.z + Math.sin(a) * r);
-      add(m, 0.5 + noise(i, 8) * 0.25, (t) => { m.scale.set(1 - t * 0.6, Math.sin(Math.min(1, t * 1.3) * Math.PI) * 1.4 + 0.01, 1 - t * 0.6); m.position.y = y + 0.8; (m.material as THREE.MeshBasicMaterial).opacity = 0.65 * (1 - t); });
+      add(m, 0.55 + noise(i, 8) * 0.3, (t) => { m.scale.set(1.5 + t * 0.7, 0.4 + Math.sin(Math.min(1, t * 1.5) * Math.PI * 0.5) * 2.3, 1); (m.material as THREE.ShaderMaterial).uniforms.uPower.value = 1.25 * (1 - t * t); });
     }
   }
 
@@ -139,7 +142,7 @@ export function createEffects(scene: THREE.Scene) {
       for (const e of list) { e.age += dt; e.update(Math.min(1, e.age / e.life), dt); }
       for (const e of list) if (e.age >= e.life) {
         scene.remove(e.object);
-        e.object.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m instanceof THREE.MeshBasicMaterial || m instanceof THREE.SpriteMaterial || m instanceof THREE.PointsMaterial) m.dispose(); });
+        e.object.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m instanceof THREE.MeshBasicMaterial || m instanceof THREE.SpriteMaterial || m instanceof THREE.PointsMaterial || m instanceof THREE.ShaderMaterial) m.dispose(); });
       }
       list = list.filter((e) => e.age < e.life);
     },
