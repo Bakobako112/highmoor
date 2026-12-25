@@ -1,5 +1,6 @@
 import { champion } from "./champions";
-import { byId, dash, enemiesOf, gainXp, hurt, near, R_LEVEL } from "./combat";
+import { BETRAYAL_RANGE } from "./champions/alina";
+import { byId, dash, enemiesOf, gainGold, gainXp, hurt, near, R_LEVEL } from "./combat";
 import { direction, dist, HEARTH, HEARTH_RADIUS, keepInside, laneZ, WATCHFIRE } from "./map";
 import { KEYS, type Key, type Team, type Unit, type UnitKind, type Vec, type World } from "./types";
 
@@ -20,28 +21,39 @@ function makeUnit(world: World, kind: UnitKind, team: Team, pos: Vec, stats: Par
   const unit: Unit = {
     id: world.nextId++, kind, team, ranged: false, pos: { ...pos }, facing: team === 0 ? 0 : Math.PI, radius: 0.6,
     maxHp, hp: maxHp, shield: 0, shieldUntil: 0, damage: 10, range: 2, attackEvery: 1.2, speed: 4, armor: 0,
+    magicResist: 0, attackSpeed: 0, ap: 0, mana: stats.maxMana ?? 0, maxMana: 0, hpRegen: 0, manaRegen: 0, gold: 0, growth: {}, perGold: {},
     order: { type: "idle" }, nextAttack: 0, windup: null, casting: null, cooldowns: { q: 0, w: 0, e: 0, r: 0 },
-    slow: { amount: 0, until: 0 }, haste: { amount: 0, until: 0 }, steadyUntil: 0, stunUntil: 0, dash: null, burn: null,
-    hits: 0, level: 1, xp: 0, kills: 0, deaths: 0, lanterns: 0, dead: false, respawnAt: 0, lastHitChampionAt: -99, rival: null, moving: false,
+    slow: { amount: 0, until: 0 }, haste: { amount: 0, until: 0 }, steadyUntil: 0, stunUntil: 0, dash: null, burn: null, starburn: null,
+    blessings: [], mark: null, frenzy: { amount: 0, until: 0 }, bewitched: { by: 0, until: 0 }, feast: { total: 0, stacks: 0, until: 0 },
+    hits: 0, level: 1, xp: 0, kills: 0, deaths: 0, assists: 0, lanterns: 0, dead: false, respawnAt: 0, lastHitChampionAt: -99, hurtBy: new Map(), moving: false,
     ...stats,
   };
   world.units.push(unit);
   return unit;
 }
 
-export function createWorld(champions: [string, string], seed = 1): World {
+export type Side = string | string[];
+const listOf = (side: Side) => (typeof side === "string" ? [side] : side);
+
+export function createWorld(champions: [Side, Side], seed = 1): World {
   const world: World = {
     time: 0, nextId: 1, units: [], projectiles: [], rings: [], patches: [], timers: [], events: [],
     wave: 0, nextWave: 2, winner: null, rng: seeded(seed),
   };
   for (const team of [0, 1] as Team[]) {
-    makeUnit(world, "champion", team, HEARTH[team], { champion: champions[team], ...champion(champions[team]).stats });
-    makeUnit(world, "watchfire", team, WATCHFIRE[team], { maxHp: 2300, damage: 105, range: 9.5, attackEvery: 1.1, armor: 20, radius: 1.7, speed: 0, ranged: true });
+    const side = listOf(champions[team]);
+    side.forEach((id, i) => {
+      const c = champion(id), spot = { x: HEARTH[team].x, z: HEARTH[team].z + (i - (side.length - 1) / 2) * 3 };
+      makeUnit(world, "champion", team, spot, { champion: id, ...c.stats, growth: c.growth, perGold: c.perGold });
+    });
+    // a fire that two champions can reach has to last longer
+    makeUnit(world, "watchfire", team, WATCHFIRE[team], { maxHp: 1100 + side.length * 1200, damage: 105, range: 9.5, attackEvery: 1.1, armor: 20, magicResist: 20, radius: 1.7, speed: 0, ranged: true });
   }
   return world;
 }
 
-export const heroOf = (world: World, team: Team) => world.units.find((u) => u.kind === "champion" && u.team === team)!;
+export const heroesOf = (world: World, team: Team) => world.units.filter((u) => u.kind === "champion" && u.team === team);
+export const heroOf = (world: World, team: Team) => heroesOf(world, team)[0];
 export const fireOf = (world: World, team: Team) => world.units.find((u) => u.kind === "watchfire" && u.team === team)!;
 
 // orders
@@ -65,16 +77,19 @@ export function stop(unit: Unit) {
 
 export const unlocked = (unit: Unit, key: Key) => key !== "r" || unit.level >= R_LEVEL;
 
+export const costOf = (unit: Unit, key: Key) => champion(unit.champion!).abilities[key].mana?.(unit.level) ?? 0;
+
 export function canCast(world: World, unit: Unit, key: Key) {
-  return !unit.dead && world.winner === null && unlocked(unit, key) && unit.cooldowns[key] <= world.time
+  return !unit.dead && world.winner === null && unlocked(unit, key) && unit.cooldowns[key] <= world.time && unit.mana >= costOf(unit, key)
     && unit.stunUntil <= world.time && !unit.casting && !unit.dash;
 }
 
 export function cast(world: World, unit: Unit, key: Key, aim: Vec): boolean {
   if (!unit.champion || !canCast(world, unit, key)) return false;
   const ability = champion(unit.champion).abilities[key];
+  unit.mana -= costOf(unit, key);
   unit.cooldowns[key] = world.time + ability.cooldown(unit.level);
-  if (dist(unit.pos, aim) > 0.1 && ability.aim.shape !== "self") {
+  if (dist(unit.pos, aim) > 0.1 && (ability.aim.shape === "line" || ability.aim.shape === "circle")) {
     const d = direction(unit.pos, aim, unit.facing);
     unit.facing = Math.atan2(d.z, d.x);
   }
@@ -131,6 +146,7 @@ function spawnWave(world: World) {
 function respawn(world: World, unit: Unit) {
   unit.dead = false;
   unit.hp = unit.maxHp;
+  unit.mana = unit.maxMana;
   unit.pos = { ...HEARTH[unit.team] };
   unit.facing = unit.team === 0 ? 0 : Math.PI;
   unit.slow.until = unit.stunUntil = 0;
@@ -167,18 +183,36 @@ export function speedOf(world: World, unit: Unit) {
   return unit.speed * (1 - slowed) * (1 + hasted);
 }
 
+export const attackTime = (world: World, unit: Unit) => unit.attackEvery / (1 + unit.attackSpeed + (unit.frenzy.until > world.time ? unit.frenzy.amount : 0));
+
+/** Who a bewitched champion hits instead: the closest friend, if one is near. */
+function betrayed(world: World, unit: Unit) {
+  if (unit.bewitched.until <= world.time) return;
+  return closest(unit, world.units.filter((u) => u.kind === "champion" && u.team === unit.team && u !== unit && !u.dead && dist(u.pos, unit.pos) <= BETRAYAL_RANGE + u.radius));
+}
+
 function updateUnit(world: World, unit: Unit, dt: number) {
   unit.moving = false;
   if (unit.shieldUntil <= world.time) unit.shield = 0;
-  if (unit.burn) {
-    const source = byId(world, unit.burn.source);
-    if (unit.burn.until <= world.time || !source) unit.burn = null;
-    else { unit.hp -= unit.burn.perSecond * dt; if (unit.hp <= 0) { unit.hp = 1; hurt(world, source, unit, 50); return; } }
+  if (unit.blessings.length) unit.blessings = unit.blessings.filter((b) => b.until > world.time && b.left > 0);
+  if (unit.feast.stacks && unit.feast.until <= world.time) {
+    unit.maxHp -= unit.feast.total;
+    unit.hp = Math.min(unit.hp, unit.maxHp);
+    unit.feast = { total: 0, stacks: 0, until: 0 };
+  }
+  for (const key of ["burn", "starburn"] as const) {
+    const fire = unit[key];
+    if (!fire) continue;
+    const source = byId(world, fire.source);
+    if (fire.until <= world.time || !source) unit[key] = null;
+    else { unit.hp -= fire.perSecond * dt; if (unit.hp <= 0) { unit.hp = 1; hurt(world, source, unit, 50); return; } }
   }
   if (unit.kind === "champion") {
     gainXp(world, unit, dt * 1.4);
+    gainGold(unit, dt * 1.6);
     const home = dist(unit.pos, HEARTH[unit.team]) < HEARTH_RADIUS;
-    unit.hp = Math.min(unit.maxHp, unit.hp + dt * (home ? unit.maxHp * 0.16 : 2 + unit.level * 0.6));
+    unit.hp = Math.min(unit.maxHp, unit.hp + dt * (home ? unit.maxHp * 0.16 : unit.hpRegen / 2));
+    unit.mana = Math.min(unit.maxMana, unit.mana + dt * (home ? unit.maxMana * 0.2 : unit.manaRegen / 2));
     if (dist(unit.pos, HEARTH[unit.team === 0 ? 1 : 0]) < HEARTH_RADIUS) {
       // no camping at the other side's hearth
       hurt(world, fireOf(world, unit.team === 0 ? 1 : 0), unit, 260 * dt);
@@ -212,14 +246,16 @@ function updateUnit(world: World, unit: Unit, dt: number) {
   const order = unit.order;
   if (order.type === "move") walk(world, unit, order.to, dt);
   if (order.type === "attack") {
-    const target = byId(world, order.target);
+    let target = byId(world, order.target);
     if (!target || target.dead) { unit.order = { type: "idle" }; return; }
+    if (target.kind === "champion") target = betrayed(world, unit) ?? target;
     const reach = unit.range + target.radius + (unit.ranged ? 0 : unit.radius);
     if (dist(unit.pos, target.pos) > reach) { if (unit.speed > 0) walk(world, unit, target.pos, dt); return; }
     face(unit, target.pos);
     if (world.time < unit.nextAttack) return;
-    unit.nextAttack = world.time + unit.attackEvery;
-    unit.windup = { target: target.id, at: world.time + unit.attackEvery * 0.22 };
+    const every = attackTime(world, unit);
+    unit.nextAttack = world.time + every;
+    unit.windup = { target: target.id, at: world.time + every * 0.22 };
     world.events.push({ type: "swing", unit: unit.id });
   }
 }

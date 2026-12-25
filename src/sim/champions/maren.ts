@@ -24,12 +24,14 @@ export const maren: Champion = {
     "The night the valley fell, she was still ten lamps from the end. She has counted them every night since. Ten.",
     "Now she carries the fire herself. Where Maren walks there is a road, and whatever hides beside it had better move.",
   ],
-  stats: { maxHp: 550, damage: 50, range: 8, attackEvery: 1.3, speed: 6.3, armor: 18, radius: 0.75, ranged: true },
+  stats: { maxHp: 700, damage: 66, range: 8, attackEvery: 1.3, speed: 6.3, armor: 24, magicResist: 30, hpRegen: 5.2, radius: 0.75, ranged: true },
+  growth: { maxHp: 102, damage: 4, armor: 4, magicResist: 1.3, hpRegen: 1.2 },
+  perGold: { damage: 6, ap: 8, maxHp: 12 },
   passive: { name: "Kindling", text: "Maren's abilities set enemies alight. Her next hit on a burning enemy bursts for extra damage and makes her faster for a moment." },
   abilities: {
     q: {
       name: "Oil and Glass",
-      text: (l) => `Throws a flask that bursts for ${flask(l)} damage and leaves burning ground.`,
+      text: (l, ap = 0) => `Throws a flask that bursts for ${Math.round(flask(l) + ap * 0.5)} damage and leaves burning ground.`,
       cooldown: (l) => 8 - l * 0.3, castTime: 0.15, range: 11, aim: { shape: "circle", radius: 2.8 },
       fire(world, unit, aim) {
         const to = clampTo(unit.pos, aim, 11);
@@ -37,7 +39,7 @@ export const maren: Champion = {
         world.events.push({ type: "flask", from: { ...unit.pos }, to, time });
         later(world, time, (w) => {
           w.events.push({ type: "land", unit: unit.id, key: "q", pos: to, radius: 2.8 });
-          for (const u of near(w, unit, to, 2.8)) { hurt(w, unit, u, flask(unit.level), true); ignite(w, unit, u); }
+          for (const u of near(w, unit, to, 2.8)) { hurt(w, unit, u, flask(unit.level) + unit.ap * 0.5, true, "magic", "basic"); ignite(w, unit, u); }
           w.patches.push({ id: w.nextId++, team: unit.team, owner: unit.id, pos: to, radius: 2.8, until: w.time + 2.6, perSecond: patch(unit.level) });
         });
       },
@@ -63,13 +65,13 @@ export const maren: Champion = {
         later(world, time, (w) => {
           if (unit.dead) return;
           w.events.push({ type: "land", unit: unit.id, key: "e", pos: { ...unit.pos }, radius: 2.2 });
-          for (const u of near(w, unit, unit.pos, 2.2)) { hurt(w, unit, u, 30 + unit.level * 8); ignite(w, unit, u); }
+          for (const u of near(w, unit, unit.pos, 2.2)) { hurt(w, unit, u, 30 + unit.level * 8 + unit.ap * 0.3, false, "magic", "basic"); ignite(w, unit, u); }
         });
       },
     },
     r: {
       name: "Ten More Lamps",
-      text: (l) => `Five pairs of lamps rise along the road ahead and burst one after another. ${lamps(l)} damage each, and they slow.`,
+      text: (l, ap = 0) => `Five pairs of lamps rise along the road ahead and burst one after another. ${Math.round(lamps(l) + ap * 0.4)} damage each, and they slow.`,
       cooldown: (l) => 60 - l * 3, castTime: 0.35, range: 19, aim: { shape: "line", width: 5.2 },
       fire(world, unit, aim) {
         const d = direction(unit.pos, aim, unit.facing);
@@ -80,7 +82,7 @@ export const maren: Champion = {
           world.events.push({ type: "lamp", pos, radius: 2.6, bursts: world.time + wait });
           later(world, wait, (w) => {
             w.events.push({ type: "land", unit: unit.id, key: "r", pos, radius: 2.6 });
-            for (const u of near(w, unit, pos, 2.6)) { hurt(w, unit, u, lamps(unit.level), true); ignite(w, unit, u); slow(w, u, 0.35, 1.5); }
+            for (const u of near(w, unit, pos, 2.6)) { hurt(w, unit, u, lamps(unit.level) + unit.ap * 0.4, true, "magic", "ult"); ignite(w, unit, u); slow(w, u, 0.35, 1.5); }
           });
         }
       },
@@ -91,10 +93,10 @@ export const maren: Champion = {
       id: world.nextId++, look: "ember", team: unit.team, owner: unit.id, pos: { ...unit.pos }, vel: { x: 0, z: 0 },
       radius: 0.3, left: 40, target: target.id, hit: new Set(),
       onHit(w, u) {
-        hurt(w, unit, u, unit.damage);
+        hurt(w, unit, u, unit.damage, false, "physical", "attack");
         if (!u.burn || u.dead) return;
         u.burn = null;
-        hurt(w, unit, u, kindling(unit.level), true);
+        hurt(w, unit, u, kindling(unit.level) + unit.ap * 0.2, true, "magic");
         unit.haste = { amount: 0.2, until: w.time + 1.2 };
       },
     });

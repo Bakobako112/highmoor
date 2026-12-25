@@ -74,6 +74,16 @@ export function halo(color: string, size: number, opacity = 0.6) {
   return s;
 }
 
+/** A star with real edges, so it catches the light. */
+export function starShape(points = 5, inner = 0.45, thick = 0.32) {
+  const at: number[] = [], rim = Array.from({ length: points * 2 }, (_, k) => { const a = (k / points / 2) * Math.PI * 2, r = k % 2 ? inner : 1; return [Math.sin(a) * r, Math.cos(a) * r, 0]; });
+  for (let k = 0; k < rim.length; k++) { const a = rim[k], b = rim[(k + 1) % rim.length]; at.push(0, 0, thick, ...b, ...a, 0, 0, -thick, ...a, ...b); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
 export const ease = (current: number, target: number, speed: number, dt: number) => current + (target - current) * (1 - Math.exp(-speed * dt));
 
 export type Pose = {

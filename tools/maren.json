@@ -14,6 +14,7 @@
     "eyes/l-eye-scale-incr": 0.18, "eyes/r-eye-scale-incr": 0.18, "eyebrows/eyebrows-trans-down": 0.15
   },
   "style": {
+    "outfit": "lamplighter",
     "skin": "young_caucasian_female/textures/young_lightskinned_female_diffuse2.png", "tone": "#d8a688", "lips": "#b0605a", "freckles": 260,
     "eyes": "green_eye.png", "brows": "eyebrow001", "brow": "#6e3418", "hairstyle": "long01", "hair": "#a1481d",
     "coat": "#8d5a1c", "coat_worn": "#b08a4e", "shirt": "#cfc4ae", "trousers": "#33313a", "boots": "#4a2f20", "gloves": "#54392a", "scarf": "#6d2234"

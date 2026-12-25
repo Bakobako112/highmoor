@@ -1,7 +1,7 @@
 import { champion } from "./champions";
 import { dist, HEARTH, laneZ } from "./map";
 import type { Team, Unit, Vec, World } from "./types";
-import { attack, canCast, cast, fireOf, heroOf, moveTo } from "./world";
+import { attack, canCast, cast, fireOf, heroesOf, moveTo } from "./world";
 
 export type Skill = "calm" | "fierce";
 const SKILL = {
@@ -9,24 +9,28 @@ const SKILL = {
   fierce: { think: 0.18, miss: 0.7, castChance: 0.9, brave: 1.1 },
 };
 
-export function createAi(team: Team, skill: Skill) {
+export function createAi(team: Team, skill: Skill, slot = 0) {
   const s = SKILL[skill];
   let next = 0;
   let resting = false;
+  const might = (list: Unit[]) => list.reduce((sum, u) => sum + (u.hp / u.maxHp) * (1 + u.level * 0.12), 0);
 
   return function think(world: World) {
     if (world.time < next) return;
     next = world.time + s.think * (0.8 + world.rng() * 0.4);
-    const me = heroOf(world, team);
+    const ours = heroesOf(world, team), theirs = heroesOf(world, team === 0 ? 1 : 0).filter((u) => !u.dead);
+    const me = ours[slot];
     if (me.dead || me.casting || me.dash) return;
-    const foe = heroOf(world, team === 0 ? 1 : 0);
+    // the closest one, or a weaker one a bit further away
+    const foe = theirs.sort((a, b) => dist(me.pos, a.pos) + (a.hp / a.maxHp) * 4 - dist(me.pos, b.pos) - (b.hp / b.maxHp) * 4)[0] as Unit | undefined;
     const theirFire = fireOf(world, team === 0 ? 1 : 0);
     const side = team === 0 ? 1 : -1;
+    const d = foe ? dist(me.pos, foe.pos) : Infinity;
 
     if (me.hp < me.maxHp * 0.27) resting = true;
-    if (me.hp > me.maxHp * 0.9) resting = false;
+    if (me.hp > me.maxHp * 0.9 && me.mana >= me.maxMana * 0.8) resting = false;
     if (resting) {
-      if (!foe.dead && dist(me.pos, foe.pos) < 7) tryCast(world, me, foe);
+      if (foe && d < 7) tryCast(world, me, foe);
       return moveTo(world, me, HEARTH[team]);
     }
 
@@ -36,13 +40,14 @@ export function createAi(team: Team, skill: Skill) {
     const dangerous = (pos: Vec) => !shielded && dist(pos, theirFire.pos) < theirFire.range + 1.5;
     if (dangerous(me.pos)) return moveTo(world, me, { x: me.pos.x - side * 8, z: laneZ(me.pos.x - side * 8) });
 
-    const d = dist(me.pos, foe.pos);
-    const strong = (me.hp / me.maxHp) * (1 + me.level * 0.12) * s.brave > (foe.hp / foe.maxHp) * (1 + foe.level * 0.12) * 0.85;
-    if (!foe.dead && d < 12.5 && (strong || d < 5) && !dangerous(foe.pos)) {
-      tryCast(world, me, foe);
-      // archers keep their distance
-      if (me.ranged && d < 4 && me.nextAttack > world.time + 0.3) return moveTo(world, me, { x: me.pos.x - side * 5, z: me.pos.z });
-      return attack(world, me, foe);
+    if (foe && d < 12.5 && !dangerous(foe.pos)) {
+      const us = might(ours.filter((u) => !u.dead && (u === me || dist(u.pos, me.pos) < 11))), them = might(theirs.filter((u) => dist(u.pos, foe.pos) < 11));
+      if (us * s.brave > them * 0.85 || d < 5) {
+        tryCast(world, me, foe);
+        // archers keep their distance
+        if (me.ranged && d < 4 && me.nextAttack > world.time + 0.3) return moveTo(world, me, { x: me.pos.x - side * 5, z: me.pos.z });
+        return attack(world, me, foe);
+      }
     }
 
     const prey = world.units
@@ -51,7 +56,7 @@ export function createAi(team: Team, skill: Skill) {
     if (prey) { if (world.rng() < 0.25) tryCast(world, me, prey); return attack(world, me, prey); }
     if (shielded && dist(me.pos, theirFire.pos) < 16) return attack(world, me, theirFire);
     const x = side * Math.max(-34, Math.min(front - 2.5, 24));
-    moveTo(world, me, { x, z: laneZ(x) });
+    moveTo(world, me, { x, z: laneZ(x) + (slot ? 2 : 0) });
   };
 
   function tryCast(world: World, me: Unit, target: Unit) {

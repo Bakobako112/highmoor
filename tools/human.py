@@ -66,7 +66,7 @@ full /= np.maximum(full.sum(axis=1, keepdims=True), 1e-6)
 
 # helpers
 
-def to_mesh(position, uv, quads, weight):
+def to_mesh(position, uv, quads, weight, normal=None):
     """Splits quads into triangles and gives every position/uv pair its own vertex."""
     seen, vi, ti, tris = {}, [], [], []
     for face in quads:
@@ -76,7 +76,7 @@ def to_mesh(position, uv, quads, weight):
             ids.append(seen[(a, b)])
         for k in range(1, len(ids) - 1): tris.append([ids[0], ids[k], ids[k + 1]])
     vi, ti, tris = np.array(vi), np.array(ti), np.array(tris)
-    normal = smooth_normals(position, quads)
+    if normal is None: normal = smooth_normals(position, quads)
     t = uv[ti].copy(); t[:, 1] = 1 - t[:, 1]
     return dict(p=position[vi], n=normal[vi], t=t, w=weight[vi], f=tris)
 
@@ -164,7 +164,8 @@ def add(name, m, material):
     materials.append({"name": name, **material})
     meshes.append({"name": name, "primitives": [{"material": len(materials) - 1, "indices": accessor(m["f"].astype("<u4").reshape(-1), "SCALAR", 5125, 34963),
         "attributes": {"POSITION": accessor(p, "VEC3", 5126, 34962, True), "NORMAL": accessor(m["n"].astype("<f4"), "VEC3", 5126, 34962), "TEXCOORD_0": accessor(m["t"].astype("<f4"), "VEC2", 5126, 34962),
-                       "JOINTS_0": accessor(top.astype("<u2"), "VEC4", 5123, 34962), "WEIGHTS_0": accessor(w.astype("<f4"), "VEC4", 5126, 34962)}}]})
+                       "JOINTS_0": accessor(top.astype("<u2"), "VEC4", 5123, 34962), "WEIGHTS_0": accessor(w.astype("<f4"), "VEC4", 5126, 34962),
+                       **({"COLOR_0": accessor(np.clip(m["c"], 0, 1).astype("<f4"), "VEC3", 5126, 34962)} if "c" in m else {})}}]})
     nodes.append({"name": name, "mesh": len(meshes) - 1, "skin": 0})
 
 exec(open(os.path.join(os.path.dirname(__file__), "wardrobe.py")).read())

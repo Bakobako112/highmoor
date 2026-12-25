@@ -5,16 +5,16 @@ import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { createEffects, SHAPES } from "./effects";
 import { light, type Rig } from "./kit";
-import { buildMaren, loadPeople } from "./models/people";
+import { buildAlina, buildMaren, loadPeople } from "./models/people";
 import { buildOru } from "./models/oru";
 import { HDRLoader } from "three/examples/jsm/loaders/HDRLoader.js";
 import { buildMoor } from "./moor";
 import { loadTextures } from "./surface";
 
-export const RIGS: Record<string, () => Rig> = { oru: buildOru, maren: buildMaren };
+export const RIGS: Record<string, () => Rig> = { alina: buildAlina, maren: buildMaren, oru: buildOru };
 
 export async function createStage(canvas: HTMLCanvasElement, progress: (part: number) => void) {
-  const [sky] = await Promise.all([new HDRLoader().loadAsync("light/spruit_sunrise_1k.hdr"), loadTextures(), loadPeople(["maren"], progress)]);
+  const [sky] = await Promise.all([new HDRLoader().loadAsync("light/spruit_sunrise_1k.hdr"), loadTextures(), loadPeople(["alina", "maren"], progress)]);
   const renderer = new THREE.WebGLRenderer({ canvas, powerPreference: "high-performance" });
   const gl = renderer.getContext(), info = gl.getExtension("WEBGL_debug_renderer_info");
   const slowGpu = /swiftshader|llvmpipe|software/i.test(info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : "");

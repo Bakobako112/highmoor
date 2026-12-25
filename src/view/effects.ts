@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { Vec } from "../sim/types";
-import { glow, halo, light, mat, mesh, noise } from "./kit";
+import { glow, halo, light, mat, mesh, noise, starShape } from "./kit";
 import { boulder, flame, stone } from "./surface";
 
 type Effect = { object: THREE.Object3D; age: number; life: number; update: (t: number, dt: number) => void };
@@ -10,6 +10,10 @@ export const SHAPES = {
   thinRing: new THREE.RingGeometry(0.965, 1, 90).rotateX(-Math.PI / 2),
   disc: new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2),
   wall: new THREE.CylinderGeometry(1, 1, 1, 72, 1, true).translate(0, 0.5, 0),
+  star: starShape(),
+  // a flat star drawn on the ground
+  sign: starShape(8, 0.62, 0).rotateX(-Math.PI / 2),
+  tail: new THREE.ConeGeometry(0.5, 1, 10, 1, true).translate(0, 0.5, 0),
   arc: new THREE.TorusGeometry(1, 0.05, 8, 28, Math.PI * 0.8).rotateZ(Math.PI * 0.1).rotateY(Math.PI / 2),
 };
 
@@ -20,7 +24,7 @@ export function createEffects(scene: THREE.Scene) {
     list.push({ object, age: 0, life, update });
     update(0, 0);
   };
-  const plain = (geometry: THREE.BufferGeometry, material: THREE.Material) => new THREE.Mesh(geometry, material);
+  const plain = <M extends THREE.Material>(geometry: THREE.BufferGeometry, material: M) => new THREE.Mesh(geometry, material);
 
   function sparks(pos: Vec, y: number, color: string, count: number, speed: number, life = 0.6, size = 0.28) {
     const g = new THREE.BufferGeometry(), at = new Float32Array(count * 3), vel: number[] = [];
@@ -127,7 +131,66 @@ export function createEffects(scene: THREE.Scene) {
     }
   }
 
+  const DOWN = new THREE.Vector3(0.42, 1, -0.3).normalize(), UP = new THREE.Vector3(0, 1, 0);
+  function falling(to: THREE.Vector3, size: number, color: string, from: number, wait: number, time: number) {
+    const g = new THREE.Group(), star = plain(SHAPES.star, mat("#fff0cf", { glow: 2.4, rough: 0.3 })), tail = plain(SHAPES.tail, light(color, 0.75)), core = plain(SHAPES.tail, light("#fff3d6", 0.7));
+    star.scale.setScalar(size);
+    for (const [m, w, l] of [[tail, 1.5, 9], [core, 0.6, 5]] as const) { m.scale.set(size * w, size * l, size * w); m.quaternion.setFromUnitVectors(UP, DOWN); }
+    g.add(star, tail, core, halo(color, size * 6, 0.6));
+    const life = wait + time;
+    add(g, life, (t) => {
+      const k = Math.max(0, (t * life - wait) / time);
+      g.visible = k > 0 && k < 1;
+      g.position.copy(to).addScaledVector(DOWN, from * (1 - k));
+      star.rotation.set(t * 5, t * 7, 0);
+    });
+  }
+
+  /** Starfall Rain: a star sign on the ground, then a shower that lands together with the damage. */
+  function starfall(pos: Vec, radius: number, time: number) {
+    const mark = new THREE.Group(), edge = plain(SHAPES.thinRing, light("#ffe2a0", 0.9)), inside = plain(SHAPES.thinRing, light("#b9a2ff", 0.8)), sign = plain(SHAPES.sign, light("#8f7bff", 0.22));
+    inside.scale.setScalar(0.72);
+    sign.scale.setScalar(0.7);
+    mark.add(edge, inside, sign);
+    mark.position.set(pos.x, 0.13, pos.z);
+    add(mark, time + 0.7, (t) => {
+      const s = t * (time + 0.7), open = 1 - (1 - Math.min(1, s / 0.22)) ** 3, gone = 1 - Math.max(0, (s - time) / 0.7);
+      mark.scale.setScalar(Math.max(0.01, radius * open));
+      mark.rotation.y = t * 1.2;
+      for (const m of [edge, inside, sign]) m.material.opacity = (m === sign ? 0.13 : 0.8) * gone;
+    });
+    for (let i = 0; i < 15; i++) {
+      const a = i * 2.4, r = radius * Math.sqrt((i + 0.3) / 15) * 0.92;
+      falling(new THREE.Vector3(pos.x + Math.cos(a) * r, 0.15, pos.z + Math.sin(a) * r), i ? 0.17 + noise(i, 6) * 0.13 : 0.5, i % 3 ? "#ffc46a" : "#a98cff", 15, i ? noise(i, 5) * 0.28 : 0, Math.max(0.12, time - (i ? 0.1 : 0)));
+    }
+  }
+
+  /** The good and the bad half of her wish: a shaft of light, then stars going up or thorns coming down. */
+  function wish(at: THREE.Vector3, good: boolean) {
+    const color = good ? "#ffdc8f" : "#8a3df0", beam = halo(color, 1, 0.5), core = halo(good ? "#fff4d8" : "#d29bff", 1, 0.6), g = new THREE.Group().add(beam, core);
+    add(g, 1.4, (t) => {
+      g.position.set(at.x, 4.5, at.z);
+      const w = Math.sin(Math.min(1, t * 2.4) * Math.PI * 0.5) * (1 - t * 0.4);
+      beam.scale.set(5.5 * w + 0.01, 19, 1);
+      core.scale.set(1.9 * w + 0.01, 15, 1);
+      beam.material.opacity = 0.6 * (1 - t);
+      core.material.opacity = 0.75 * (1 - t) ** 1.5;
+    });
+    for (let i = 0; i < 8; i++) {
+      const star = plain(SHAPES.star, good ? mat("#ffe0a0", { glow: 2 }) : mat("#5b1fb0", { glow: 1.6 })), a = i * 2.4, r = 0.7 + noise(i, 7) * 0.9;
+      star.scale.setScalar(0.12 + noise(i, 8) * 0.08);
+      add(star, 1 + noise(i, 9) * 0.6, (t) => { const y = good ? 0.2 + t * 4.4 : 4.6 * (1 - t); star.position.set(at.x + Math.cos(a + t * 2) * r, y, at.z + Math.sin(a + t * 2) * r); star.rotation.set(t * 6, t * 8, 0); star.visible = t < 0.96; });
+    }
+    burst({ x: at.x, z: at.z }, 2.4, color);
+  }
+
   return {
+    starfall, wish,
+    fallOn(at: THREE.Vector3, height: number, time: number) { falling(at.clone().setY(height), 0.34, "#ffd07a", 13, 0, time); },
+    ripple(at: THREE.Vector3, radius: number, color: string) {
+      const wave = plain(SHAPES.wall, light(color, 0.5));
+      add(wave, 1.1, (t) => { const k = Math.max(0.05, radius * (1 - (1 - t) ** 2)); wave.position.set(at.x, 0.1, at.z); wave.scale.set(k, 1.6 * (1 - t) + 0.02, k); wave.material.opacity = 0.5 * (1 - t); });
+    },
     sparks, burst, slam, flask, lamp, flames, chime,
     levelUp(at: THREE.Vector3) {
       const beam = plain(SHAPES.wall, light("#ffe7a8", 0.5));

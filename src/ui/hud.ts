@@ -2,7 +2,7 @@ import { champion } from "../sim/champions";
 import { R_LEVEL, xpFor } from "../sim/combat";
 import { HALF_LENGTH, HALF_WIDTH, laneZ, STONES } from "../sim/map";
 import { KEYS, type Key, type Unit, type World } from "../sim/types";
-import { fireOf, heroOf, unlocked } from "../sim/world";
+import { costOf, fireOf, heroesOf, unlocked } from "../sim/world";
 import { ICONS } from "./icons";
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -22,7 +22,7 @@ export function createHud(world: World, me: Unit, onCast: (key: Key) => void) {
   const tip = $("tip");
   const showTip = (k: string) => {
     const a = k === "passive" ? null : c.abilities[k as Key];
-    tip.innerHTML = `<h3>${a?.name ?? c.passive.name}</h3><p>${a?.text(me.level) ?? c.passive.text}</p><small>${a ? `Ready every ${a.cooldown(me.level).toFixed(1)} seconds${k === "r" && !unlocked(me, "r") ? `. Opens at level ${R_LEVEL}` : ""}` : "Always on"}</small>`;
+    tip.innerHTML = `<h3>${a?.name ?? c.passive.name}</h3><p>${a?.text(me.level, me.ap) ?? c.passive.text}</p><small>${a ? `Ready every ${a.cooldown(me.level).toFixed(1)} seconds${a.mana ? `, costs ${costOf(me, k as Key)} mana` : ""}${k === "r" && !unlocked(me, "r") ? `. Opens at level ${R_LEVEL}` : ""}` : "Always on"}</small>`;
     tip.hidden = false;
   };
   $("slots").onpointerover = (e) => { const b = (e.target as HTMLElement).closest("button"); if (b && e.pointerType === "mouse") showTip(b.dataset.k!); };
@@ -33,7 +33,8 @@ export function createHud(world: World, me: Unit, onCast: (key: Key) => void) {
   const map = $("map") as HTMLCanvasElement, m = map.getContext("2d")!;
   const at = (x: number, z: number): [number, number] => [110 + (x / HALF_LENGTH) * 100, 50 + (z / HALF_WIDTH) * 41];
   const [ourFire, theirFire] = [fireOf(world, 0), fireOf(world, 1)];
-  const foe = heroOf(world, 1);
+  const ours = heroesOf(world, 0), theirs = heroesOf(world, 1), kills = (side: Unit[]) => String(side.reduce((sum, u) => sum + u.kills, 0));
+  $("mana").hidden = me.maxMana === 0;
 
   return {
     say(text: string, seconds = 2.4) { $("say").textContent = text; $("say").classList.add("on"); quiet = world.time + seconds; },
@@ -41,8 +42,8 @@ export function createHud(world: World, me: Unit, onCast: (key: Key) => void) {
     update(aiming: Key | null) {
       if (world.time > quiet) $("say").classList.remove("on");
       $("clock").textContent = `${Math.floor(world.time / 60)}:${String(Math.floor(world.time % 60)).padStart(2, "0")}`;
-      $("k0").textContent = String(me.kills);
-      $("k1").textContent = String(foe.kills);
+      $("k0").textContent = kills(ours);
+      $("k1").textContent = kills(theirs);
       ($("ours").firstElementChild as HTMLElement).style.width = `${(ourFire.hp / ourFire.maxHp) * 100}%`;
       ($("theirs").firstElementChild as HTMLElement).style.width = `${(theirFire.hp / theirFire.maxHp) * 100}%`;
       $("level").textContent = String(me.level);
@@ -50,13 +51,17 @@ export function createHud(world: World, me: Unit, onCast: (key: Key) => void) {
       fill.style.width = `${(me.hp / me.maxHp) * 100}%`;
       shield.style.left = `${Math.min(80, (me.hp / me.maxHp) * 100)}%`;
       shield.style.width = `${Math.min(20, (me.shield / me.maxHp) * 100)}%`;
-      text.textContent = me.dead ? `Back in ${Math.ceil(me.respawnAt - world.time)}` : `${Math.ceil(me.hp)} of ${me.maxHp}`;
+      text.textContent = me.dead ? `Back in ${Math.ceil(me.respawnAt - world.time)}` : `${Math.ceil(me.hp)} of ${Math.round(me.maxHp)}`;
+      if (me.maxMana) { const [blue, left] = [...$("mana").children] as HTMLElement[]; blue.style.width = `${(me.mana / me.maxMana) * 100}%`; left.textContent = `${Math.floor(me.mana)} of ${Math.round(me.maxMana)}`; }
+      $("purse").textContent = `${Math.floor(me.gold)} gold`;
+      $("power").textContent = me.ap ? `${Math.round(me.ap)} ability power` : "";
       ($("xp").firstElementChild as HTMLElement).style.width = `${me.level >= 8 ? 100 : (me.xp / xpFor(me.level)) * 100}%`;
       for (const k of KEYS) {
         const left = me.cooldowns[k] - world.time, wait = slots[k].querySelector<HTMLElement>(".wait")!;
         wait.hidden = left <= 0;
         if (left > 0) { wait.style.setProperty("--done", `${100 - (left / c.abilities[k].cooldown(me.level)) * 100}%`); wait.textContent = left < 1 ? left.toFixed(1) : String(Math.ceil(left)); }
         slots[k].classList.toggle("locked", !unlocked(me, k) || me.dead);
+        slots[k].classList.toggle("dry", me.mana < costOf(me, k));
         slots[k].classList.toggle("aim", aiming === k);
       }
       pips.forEach((p, i) => p.classList.toggle("on", me.hits > i));

@@ -30,6 +30,7 @@ button:disabled { opacity: .7; cursor: wait; }
 #name { font-size: clamp(62px, 8vw, 116px); line-height: .82; margin-left: -4px; }
 #title { font: 600 27px/1.1 Grenze, Georgia, serif; color: var(--gold); margin: 12px 0 16px; }
 #lore { display: grid; gap: 10px; }
+#look { margin-top: 18px; background: #1d1524a8; }
 .kit { grid-column: 3; align-self: center; list-style: none; margin: 0; padding: 0; display: grid; gap: 15px; }
 .kit li { display: grid; grid-template-columns: 54px 1fr; gap: 14px; align-items: start; }
 .kit .arch { width: 54px; height: 61px; }
@@ -64,7 +65,7 @@ fieldset :focus-visible + span { outline: 3px solid var(--bone); outline-offset:
 #k0 { color: var(--us); } #k1 { color: var(--them); }
 #say { position: absolute; top: 17%; inset-inline: 16px; text-align: center; font: 700 clamp(27px, 4vw, 42px)/1.05 Grenze, Georgia, serif; text-shadow: 0 2px 14px #000c; opacity: 0; transition: opacity .3s; }
 #say.on { opacity: 1; }
-#hint { position: absolute; bottom: 192px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px); background: #2b2033e6; border-radius: 10px; padding: 9px 18px; text-align: center; }
+#hint { position: absolute; bottom: 232px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px); background: #2b2033e6; border-radius: 10px; padding: 9px 18px; text-align: center; }
 #hint:empty { display: none; }
 .deck { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); display: flex; align-items: end; gap: 13px; background: #2b2033e6; padding: 15px 20px 13px 16px; border-radius: 20px; }
 .level { width: 60px; height: 68px; display: grid; place-items: center; font: 700 34px/1 Grenze, Georgia, serif; color: var(--gold); background: var(--deep); border-radius: 50% 50% 9px 9px / 44% 44% 9px 9px; margin-bottom: 1px; }
@@ -82,10 +83,13 @@ fieldset :focus-visible + span { outline: 3px solid var(--bone); outline-offset:
 .hp { position: relative; height: 24px; border-radius: 7px; background: #120c17; overflow: hidden; margin-top: 6px; }
 .hp i { position: absolute; inset-block: 0; left: 0; } .hp .fill { background: linear-gradient(#7ff0d5, #35b797); } .hp .shield { background: #f3eadbcc; }
 .hp span { position: absolute; inset: 0; text-align: center; font-weight: 700; font-size: 15px; line-height: 24px; text-shadow: 0 1px 3px #000; font-variant-numeric: tabular-nums; }
+.hp.mana { height: 17px; margin-top: -3px; } .hp.mana .fill { background: linear-gradient(#8fb2ff, #4a6fe0); } .hp.mana span { font-size: 14px; line-height: 17px; }
+.purse { display: flex; justify-content: space-between; font-size: 15px; line-height: 1; color: var(--soft); font-variant-numeric: tabular-nums; } #purse { color: var(--gold); }
+.slot.dry .arch > :first-child { filter: saturate(.3) brightness(.55) hue-rotate(20deg); }
 .xp { height: 6px; border-radius: 3px; background: #120c17; overflow: hidden; } .xp i { display: block; height: 100%; background: var(--gold); }
 #map { position: absolute; right: 14px; bottom: 14px; width: 220px; height: 100px; background: #2b2033d9; border-radius: 50px; }
 .corner { position: absolute; top: 12px; right: 14px; display: flex; gap: 8px; } .corner button { background: #2b2033d9; padding-inline: 14px; }
-#tip { position: absolute; bottom: 192px; left: 50%; transform: translateX(-50%); width: min(23rem, calc(100% - 32px)); background: #1d1524f5; border-radius: 12px; padding: 13px 17px; }
+#tip { position: absolute; bottom: 232px; left: 50%; transform: translateX(-50%); width: min(23rem, calc(100% - 32px)); background: #1d1524f5; border-radius: 12px; padding: 13px 17px; }
 #tip h3 { margin: 0; font-size: 19px; color: var(--gold); } #tip small { font-size: 15px; color: var(--soft); }
 
 dialog { background: var(--plum); color: var(--bone); border: 0; border-radius: 18px; padding: 26px 30px; width: min(32rem, calc(100% - 32px)); max-height: calc(100% - 32px); overflow: auto; }
@@ -106,6 +110,6 @@ dialog .row { margin-top: 20px; } .credit { margin-top: 18px; font-size: 15px; c
 @media (max-width: 560px) {
   .deck { padding: 11px 12px; gap: 9px; width: calc(100% - 16px); bottom: 8px; } .level { width: 40px; height: 46px; font-size: 25px; } .middle { flex: 1; width: auto; }
   .slot button { width: 52px; height: 59px; } .slot.passive button { width: 38px; height: 43px; } .score { gap: 9px; padding-inline: 11px; left: 8px; transform: none; border-radius: 0 0 12px 12px; } .score span { width: 40px; }
-  .corner { top: 8px; right: 8px; } .corner button { padding-inline: 10px; font-size: 15px; } #mute { display: none; } #hint, #tip { bottom: 152px; } .go { gap: 10px; } fieldset span { padding: 0 11px; }
+  .corner { top: 8px; right: 8px; } .corner button { padding-inline: 10px; font-size: 15px; } #mute { display: none; } #hint, #tip { bottom: 192px; } .go { gap: 10px; } fieldset span { padding: 0 11px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

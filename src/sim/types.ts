@@ -12,6 +12,26 @@ export type Order =
 export type Dash = { vx: number; vz: number; until: number };
 export type Burn = { source: number; perSecond: number; until: number };
 
+export type DamageKind = "physical" | "magic" | "true";
+// what caused the damage. "extra" never sets off anything else
+export type Via = "attack" | "basic" | "ult" | "extra";
+
+/** Something a champion was given that does more when they hit an enemy champion. */
+export type Blessing = {
+  name: "wish" | "star" | "happy";
+  until: number;
+  left: number;
+  via: Via[];
+  // seconds between uses, counted for each target on its own if perTarget is set
+  every: number;
+  perTarget?: boolean;
+  ready: Map<number, number>;
+  onHit: (world: World, holder: Unit, target: Unit) => void;
+  onTakedown?: (world: World, holder: Unit) => void;
+};
+
+export type Growth = Partial<Record<"maxHp" | "damage" | "armor" | "magicResist" | "maxMana" | "hpRegen" | "manaRegen" | "attackSpeed" | "ap", number>>;
+
 export type Unit = {
   id: number;
   kind: UnitKind;
@@ -30,6 +50,19 @@ export type Unit = {
   attackEvery: number;
   speed: number;
   armor: number;
+  magicResist: number;
+  // 0.2 = hits 20% faster
+  attackSpeed: number;
+  ap: number;
+  mana: number;
+  maxMana: number;
+  // both per 2 seconds
+  hpRegen: number;
+  manaRegen: number;
+  gold: number;
+  growth: Growth;
+  // what every 100 gold turns into
+  perGold: Growth;
   order: Order;
   nextAttack: number;
   // attack already started, lands at this time
@@ -42,23 +75,32 @@ export type Unit = {
   stunUntil: number;
   dash: Dash | null;
   burn: Burn | null;
+  starburn: Burn | null;
+  blessings: Blessing[];
+  mark: { by: number; cast: number; until: number } | null;
+  frenzy: { amount: number; until: number };
+  // attacks a friend instead of an enemy
+  bewitched: { by: number; until: number };
+  // extra max health that wears off
+  feast: { total: number; stacks: number; until: number };
   hits: number;
   level: number;
   xp: number;
   kills: number;
   deaths: number;
+  assists: number;
   lanterns: number;
   dead: boolean;
   respawnAt: number;
   lastHitChampionAt: number;
-  // last champion who hurt this one
-  rival: { id: number; at: number } | null;
+  // champions who hurt this one, and when
+  hurtBy: Map<number, number>;
   moving: boolean;
 };
 
 export type Projectile = {
   id: number;
-  look: "ember" | "spark" | "toll" | "bolt";
+  look: "ember" | "spark" | "toll" | "bolt" | "star";
   team: Team;
   owner: number;
   pos: Vec;
@@ -99,6 +141,10 @@ export type GameEvent =
   | { type: "level"; unit: number }
   | { type: "flask"; from: Vec; to: Vec; time: number }
   | { type: "lamp"; pos: Vec; radius: number; bursts: number }
+  | { type: "starfall"; pos: Vec; radius: number; time: number }
+  | { type: "star"; target: number; time: number }
+  | { type: "blessed"; unit: number; name: Blessing["name"]; seconds: number }
+  | { type: "wishes"; caster: number; happy: number[]; bad: number[] }
   | { type: "wave" }
   | { type: "over"; winner: Team };
 
