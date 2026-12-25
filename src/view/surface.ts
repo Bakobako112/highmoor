@@ -125,3 +125,35 @@ export function flame(color: string, width: number, height: number, seed = Math.
   m.frustumCulled = false;
   return m;
 }
+
+/** The sun: a boiling disc with long flames, always facing the camera. A black moon can slide over it. */
+export function sunDisc(size: number, warm = "#ff8a26") {
+  const material = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+    uniforms: { uTime: flameTime, uColor: { value: new THREE.Color(warm) }, uMoon: { value: new THREE.Vector2(9, 0) }, uPower: { value: 1 }, uSeed: { value: Math.random() * 40 } },
+    vertexShader: `varying vec2 vUv; void main(){ vUv = uv; vec4 c = modelViewMatrix * vec4(0., 0., 0., 1.); c.xy += position.xy * length(modelMatrix[0].xyz); gl_Position = projectionMatrix * c; }`,
+    fragmentShader: `varying vec2 vUv; uniform float uTime, uPower, uSeed; uniform vec3 uColor; uniform vec2 uMoon;
+      float h(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5); }
+      float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x), mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x), f.y); }
+      float fb(vec2 p){ return n(p)*.52 + n(p*2.1+3.)*.28 + n(p*4.4+9.)*.2; }
+      void main(){
+        vec2 p = (vUv - .5) * 2.; float r = length(p), R = .4; vec2 way = p / max(r, .001);
+        float boil = fb(p * 7. + vec2(uSeed, uTime * .7) + fb(p * 5. - uTime * .5) * 2.);
+        float disc = smoothstep(R, R - .03, r);
+        float reach = fb(way * 2.6 + vec2(uTime * .25, uSeed)) * .62 + fb(way * 7. - uTime * .3) * .3;
+        float flare = pow(clamp(1. - (r - R * .92) / (.18 + reach * .55), 0., 1.), 2.4) * (1. - disc * .4);
+        vec3 c = mix(uColor * vec3(.85, .5, .35), vec3(1.25, .5, .07), smoothstep(.3, .8, boil)) * disc + mix(uColor * vec3(1., .7, .4), vec3(1.2, .5, .1), flare) * flare * 1.1;
+        float moon = smoothstep(R * 1.02, R * .97, length(p - uMoon * R));
+        c *= 1. - moon; c += vec3(1., .82, .6) * smoothstep(.035, .0, abs(length(p - uMoon * R) - R)) * disc * .6;
+        float fade = smoothstep(1., .82, r) * uPower;
+        gl_FragColor = vec4(c * fade, max(moon * .96, disc * .92 + flare * .5) * uPower);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), material);
+  m.scale.setScalar(size);
+  m.frustumCulled = false;
+  m.renderOrder = 5;
+  return m;
+}

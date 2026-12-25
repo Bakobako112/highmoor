@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { sound } from "./audio";
 import { createAi, type Skill } from "./sim/ai";
-import { champion } from "./sim/champions";
+import { abilityNow, champion } from "./sim/champions";
+import { canSee } from "./sim/combat";
 import { clampTo, dist } from "./sim/map";
 import type { GameEvent, Key, Unit, Vec } from "./sim/types";
 import { withFriend } from "./sim/champions/alina";
@@ -10,18 +11,24 @@ import { createHud } from "./ui/hud";
 import { SHAPES } from "./view/effects";
 import { ease, halo, light, mat, TEAM_COLOR, type Rig } from "./view/kit";
 import { buildLantern, buildWatchfire } from "./view/models/others";
-import { flame } from "./view/surface";
+import { flame, sunDisc } from "./view/surface";
 import { RIGS, type Stage } from "./view/stage";
 
 const TICK = 1 / 60;
 const ORBIT = new THREE.TorusGeometry(1.35, 0.025, 6, 40, 1.5).rotateX(Math.PI / 2);
-type Look = { unit: Unit; rig: Rig; from: Vec; to: Vec; facing: number; moving: number; swingAt: number; castAt: number; castKey: Key | null; castFor: number; diedAt: number; ring?: THREE.Mesh; bubble?: THREE.Mesh; stars?: THREE.Group };
+type Look = { unit: Unit; rig: Rig; from: Vec; to: Vec; facing: number; moving: number; swingAt: number; castAt: number; castKey: Key | null; castFor: number; diedAt: number; ring?: THREE.Mesh; bubble?: THREE.Mesh; stars?: THREE.Group; shadow?: Rig; mode?: "solar" | "lunar" | "both"; solid?: number };
 export type Match = ReturnType<typeof createMatch>;
 
 export function createMatch(stage: Stage, ours: string[], theirs: string[], skill: Skill, onOver: (won: boolean, stats: [string, string | number][]) => void) {
   const { scene, camera, effects } = stage;
   const world = createWorld([ours, theirs], Math.floor(Math.random() * 1e9));
   const mine = ours[0], [me, friend] = heroesOf(world, 0), [foe] = heroesOf(world, 1);
+  // Zella's total eclipse: the sun in the sky and how dark it is
+  const sun = sunDisc(1), dial = new THREE.Group(), half = [new THREE.Mesh(SHAPES.rays, light("#ffb04a", 0.12)), new THREE.Mesh(SHAPES.thinRing, light("#ffd98a", 0.7)), new THREE.Mesh(SHAPES.thinRing, light("#a98cff", 0.7))];
+  let totality: { by: Unit; from: number; until: number } | null = null, darkness = 0;
+  dial.add(...half);
+  sun.visible = dial.visible = false;
+  scene.add(sun, dial);
   const brains = [createAi(0, skill, 1), createAi(1, skill, 0), createAi(1, skill, 1)];
   // "your Maren" and "their Maren" can be in the same match
   const nameOf = (u: Unit) => (u === me ? "you" : `${u.team === 0 ? "your" : "their"} ${champion(u.champion!).name}`), capital = (text: string) => text[0].toUpperCase() + text.slice(1);
@@ -63,6 +70,12 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
       }
       look.stars.visible = false;
       scene.add(look.ring, look.bubble, look.stars);
+      if (unit.phase) {
+        look.shadow = RIGS[unit.champion!]();
+        look.shadow.shade?.();
+        look.shadow.root.visible = false;
+        scene.add(look.shadow.root);
+      }
     }
     rig.root.position.set(unit.pos.x, 0, unit.pos.z);
     scene.add(rig.root);
@@ -76,6 +89,7 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
     if (look.ring) scene.remove(look.ring);
     if (look.bubble) scene.remove(look.bubble);
     if (look.stars) scene.remove(look.stars);
+    if (look.shadow) scene.remove(look.shadow.root);
     look.rig.root.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); if (o instanceof THREE.Sprite) o.material.dispose(); });
     looks.delete(id);
   }
@@ -85,6 +99,16 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
     if (look === "toll") {
       for (let i = 0; i < 4; i++) { const arc = new THREE.Mesh(SHAPES.arc, light("#ffd890", 0.9 - i * 0.2)); arc.scale.set(1, 1.05 - i * 0.12, 1.25 - i * 0.16); arc.position.set(-i * 0.5, 0.1, 0); g.add(arc); }
       const h = halo("#ffd890", 2.6, 0.5); h.position.y = 0.9; g.add(h);
+    } else if (look === "crescent") {
+      const blade = new THREE.Mesh(SHAPES.crescent, mat("#e2eaff", { glow: 1.7 })), wake = new THREE.Mesh(SHAPES.crescent, light("#7f7cff", 0.2)), wake2 = new THREE.Mesh(SHAPES.crescent, light("#5a3dff", 0.1)), shine = halo("#a9bcff", 5, 0.4);
+      blade.scale.set(1.35, 1, 1.8); wake.scale.set(1.5, 0.6, 1.75); wake2.scale.set(1.5, 0.5, 1.6);
+      wake.position.x = -0.75; wake2.position.x = -1.5;
+      g.add(blade, wake, wake2, shine);
+    } else if (look === "sun" || look === "moon") {
+      const warm = look === "sun";
+      g.add(warm ? sunDisc(1) : new THREE.Mesh(SHAPES.crescent, mat("#dfe8ff", { glow: 1.8 })), halo(warm ? "#ff9a3c" : "#9db2ff", 1.7, 0.6));
+      if (!warm) g.children[0].scale.setScalar(0.3);
+      const tail = new THREE.Mesh(SHAPES.tail, light(warm ? "#ff9a3c" : "#8f8cff", 0.6)); tail.scale.set(0.3, 1.8, 0.3); tail.rotation.z = Math.PI / 2; g.add(tail);
     } else if (look === "star") {
       const star = new THREE.Mesh(SHAPES.star, mat("#fff0cf", { glow: 2.4, rough: 0.3 })), tail = new THREE.Mesh(SHAPES.tail, light("#a98cff", 0.7));
       star.scale.setScalar(0.2);
@@ -106,7 +130,7 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
   function show(e: GameEvent) {
     const unit = "unit" in e ? world.units.find((u) => u.id === e.unit) ?? looks.get(e.unit)?.unit : undefined;
     const close = unit ? dist(unit.pos, me.pos) < 24 : true;
-    if (e.type === "swing" && unit) { const l = looks.get(unit.id); if (l) l.swingAt = world.time; if (unit.champion === "maren" && close) sound.shot(); if (unit.champion === "alina" && close) sound.twinkle(); }
+    if (e.type === "swing" && unit) { const l = looks.get(unit.id); if (l) l.swingAt = world.time; if (unit.champion === "maren" && close) sound.shot(); if (unit.champion === "alina" && close) sound.twinkle(); if (unit.phase && close) sound.shot(); }
     if (e.type === "damage") {
       const target = looks.get(e.target);
       if (!target) return;
@@ -137,7 +161,7 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
     if (e.type === "cast" && unit) {
       const l = looks.get(unit.id);
       const time = champion(unit.champion!).abilities[e.key].castTime;
-      if (l) { l.castAt = world.time; l.castKey = e.key; l.castFor = Math.max(0.42, time * 1.75); }
+      if (l && !e.again) { l.castAt = world.time; l.castKey = e.key; l.castFor = Math.max(0.42, time * 1.75); l.mode = e.mode; }
       if (unit === me) taught = true;
       if (!close) return;
       const id = `${unit.champion}-${e.key}`;
@@ -147,12 +171,26 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
       if (id === "maren-q" || id === "maren-e") sound.whoosh();
       if (id === "maren-w") { sound.whoosh(); effects.burst(unit.pos, 1.6, "#8f8ad8"); }
       if (id === "maren-r") sound.whoosh();
+      if (id === "zella-e" && !e.again) {
+        if (e.mode !== "lunar") { effects.burst(unit.pos, 2.2, "#ffb04a"); effects.flames(unit.pos, 1.4, "#ff9a35"); effects.sparks(unit.pos, 0.6, "#ffd98a", 20, 6); sound.whoosh(); }
+        if (e.mode !== "solar") { effects.smoke(unit.pos, 1.8); sound.shadow(); }
+      }
+      if (id === "zella-q" && e.mode !== "solar") sound.moonlight();
     }
     if (e.type === "land" && unit) {
-      if (unit.champion === "alina") { effects.burst(e.pos, e.radius, "#b59bff"); effects.sparks(e.pos, 0.4, "#ffd98f", 34, 8, 0.8, 0.34); if (close) shake = Math.max(shake, 0.2); }
+      if (unit.champion === "zella") {
+        if (e.mode !== "lunar") { effects.burst(e.pos, e.radius, "#ffb04a"); effects.flames(e.pos, e.radius * 0.7, "#ff9a35"); effects.sparks(e.pos, 0.4, "#ffe0a0", 26, 8, 0.7, 0.3); if (close) sound.fire(); }
+        if (e.mode !== "solar") { effects.smoke(e.pos, e.radius); effects.sparks(e.pos, 0.4, "#b7a2ff", 22, 6, 0.8, 0.28); if (close) sound.shadow(); }
+        if (close) shake = Math.max(shake, 0.22);
+      } else if (unit.champion === "alina") { effects.burst(e.pos, e.radius, "#b59bff"); effects.sparks(e.pos, 0.4, "#ffd98f", 34, 8, 0.8, 0.34); if (close) shake = Math.max(shake, 0.2); }
       else if (unit.champion === "oru") { effects.slam(e.pos, e.radius); shake = Math.max(shake, 0.5); if (close) sound.stone(); }
       else { effects.burst(e.pos, e.radius, "#ff9a3d"); effects.flames(e.pos, e.radius, "#ff8a30"); effects.sparks(e.pos, 0.5, "#ffc46b", 22, 7); if (close) sound.fire(); if (e.key === "r") shake = Math.max(shake, 0.25); }
     }
+    if (e.type === "beam") { effects.beam(e.from, e.to, e.width); if (dist(e.from, me.pos) < 26) sound.sunbeam(); }
+    if (e.type === "sky") effects.sky(e.look, e.pos, e.radius, e.time);
+    if (e.type === "eclipse") { const l = looks.get(e.target); if (l) { effects.eclipse(l.rig.root.position, l.rig.height * 0.6, l.unit.kind === "champion" ? 3.8 : 2.4); if (dist(l.unit.pos, me.pos) < 24) sound.eclipse(); } }
+    if (e.type === "totality" && unit) { totality = { by: unit, from: world.time, until: world.time + e.seconds }; sound.totality(); shake = Math.max(shake, 0.4); hud.say("Total Eclipse", 1.8); }
+    if (e.type === "finale") { for (const id of e.targets) { const l = looks.get(id); if (l) effects.finale(l.rig.root.position, l.rig.height * 0.55); } if (e.targets.length) { sound.great(); shake = Math.max(shake, 0.6); } }
     if (e.type === "flask") effects.flask(e.from, e.to, e.time);
     if (e.type === "lamp") effects.lamp(e.pos, e.radius, e.bursts - world.time);
     if (e.type === "chime" && unit) { effects.chime(at(unit), 5); if (close) sound.chime(); }
@@ -188,7 +226,7 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
   function under(): Unit | null {
     let best: Unit | null = null, bestD = Infinity;
     for (const { unit, rig } of looks.values()) {
-      if (unit.dead || unit.team === 0) continue;
+      if (unit.dead || unit.team === 0 || !canSee(world, me, unit)) continue;
       const p = rig.root.position;
       const [x, y] = project(new THREE.Vector3(p.x, rig.height * 0.45, p.z)), [, top] = project(new THREE.Vector3(p.x, rig.height, p.z));
       const d = Math.hypot(pointer.x - x, pointer.y - y), size = Math.max(touch ? 34 : 24, (y - top) * 1.15);
@@ -202,10 +240,10 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
     if (target) { attack(world, me, target); if (first) effects.click(target.pos, "#ff9447"); }
     else { moveTo(world, me, cursor); if (first) effects.click(cursor, "#62e6c8"); }
   }
-  const nearest = (range: number) => world.units.filter((u) => u.team === 1 && !u.dead && dist(u.pos, me.pos) < range)
+  const nearest = (range: number) => world.units.filter((u) => u.team === 1 && !u.dead && canSee(world, me, u) && dist(u.pos, me.pos) < range)
     .sort((a, b) => dist(a.pos, me.pos) - (a.kind === "champion" ? 4 : 0) - dist(b.pos, me.pos) + (b.kind === "champion" ? 4 : 0))[0];
   function quickCast(key: Key) {
-    const target = nearest(15), shape = champion(mine).abilities[key].aim.shape;
+    const target = nearest(15), { shape } = abilityNow(world, me, key).aim;
     if (shape === "friend") { cast(world, me, key, friend.pos); return; }
     cast(world, me, key, target ? target.pos : { x: me.pos.x + Math.cos(me.facing) * 6, z: me.pos.z + Math.sin(me.facing) * 6 });
   }
@@ -240,7 +278,7 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
   function drawAim() {
     stage.aim.visible = aiming !== null && !me.dead;
     if (!aiming || me.dead) return;
-    const a = champion(mine).abilities[aiming], p = at(me);
+    const a = abilityNow(world, me, aiming), p = at(me);
     stage.aim.position.set(p.x, 0.16, p.z);
     stage.reach.visible = a.range > 0;
     stage.reach.scale.setScalar(Math.max(0.01, a.range));
@@ -265,6 +303,15 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
     pen.lineWidth = 3; pen.strokeStyle = "#1d1524"; pen.stroke(); pen.fillStyle = color; pen.fill();
   }
 
+  // Scorch or Gloom, waiting for the other half
+  function drawOrb(x: number, y: number, half: "solar" | "lunar") {
+    pen.beginPath();
+    if (half === "solar") for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2, r = k % 2 ? 6 : 10; pen.lineTo(x + Math.sin(a) * r, y - Math.cos(a) * r); }
+    else { pen.arc(x, y, 9, -2.0, 2.0); pen.quadraticCurveTo(x + 5, y, x - 3.7, y - 8.2); }
+    pen.closePath();
+    pen.lineWidth = 3; pen.strokeStyle = "#1d1524"; pen.stroke(); pen.fillStyle = half === "solar" ? "#ffae42" : "#c3cfff"; pen.fill();
+  }
+
   function drawOverlay(dt: number) {
     const ratio = Math.min(devicePixelRatio, 2);
     if (overlay.width !== Math.round(innerWidth * ratio) || overlay.height !== Math.round(innerHeight * ratio)) { overlay.width = Math.round(innerWidth * ratio); overlay.height = Math.round(innerHeight * ratio); }
@@ -273,7 +320,7 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
     pen.textAlign = "center";
     const v = new THREE.Vector3();
     for (const { unit, rig } of looks.values()) {
-      if (unit.dead) continue;
+      if (unit.dead || (unit.team === 1 && !canSee(world, me, unit))) continue;
       const p = rig.root.position;
       const [x, y] = project(v.set(p.x, rig.height + (unit.kind === "watchfire" ? 0.7 : 0.45), p.z));
       if (x < -80 || x > innerWidth + 80 || y < -40 || y > innerHeight + 40) continue;
@@ -284,6 +331,8 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
       pen.fillStyle = TEAM_COLOR[unit.team]; pen.fillRect(left, top, life, h);
       if (unit.shield > 0) { pen.fillStyle = "#f3eadb"; pen.fillRect(left + life, top, (unit.shield / whole) * w, h); }
       if (unit.mark && unit.mark.until > world.time) drawStar(x + w / 2 + 13, top + h / 2, 10, "#ffe2a0");
+      if (unit.scorch && unit.scorch.until > world.time) drawOrb(x - w / 2 - 13, top + h / 2, "solar");
+      if (unit.gloom && unit.gloom.until > world.time) drawOrb(x - w / 2 - 13, top + h / 2, "lunar");
       if (!hero) continue;
       if (unit.maxMana) { pen.fillStyle = "#1d1524e0"; pen.fillRect(left - 2, top + h + 1, w + 4, 5); pen.fillStyle = "#7ea2ff"; pen.fillRect(left, top + h + 1, (unit.mana / unit.maxMana) * w, 3.5); }
       const wishes = unit.blessings.find((b) => b.name === "wish"), low = top + h + (unit.maxMana ? 15 : 11);
@@ -323,9 +372,19 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
       rig.root.rotation.y = unit.kind === "watchfire" ? 0 : -l.facing;
       l.moving = ease(l.moving, unit.moving ? 1 : 0, 12, dt);
       const swing = (now - l.swingAt) / (attackTime(world, unit) * 0.55), t = (now - l.castAt) / l.castFor;
-      rig.update(dt, { time: now + id, moving: l.moving, swing: swing < 1 ? swing : -1, cast: l.castKey && t < 1 ? { key: l.castKey, t } : null, shield: unit.shield > 0, stunned: unit.stunUntil > now, dashing: unit.dash !== null && unit.champion === "maren", dead, hp: unit.hp / unit.maxHp });
+      rig.update(dt, { time: now + id, moving: l.moving, swing: swing < 1 ? swing : -1, cast: l.castKey && t < 1 ? { key: l.castKey, t, mode: l.mode } : null, phase: unit.phase ? (unit.dualUntil > now ? "both" : unit.phase) : undefined, shield: unit.shield > 0, stunned: unit.stunUntil > now, dashing: unit.dash !== null && unit.champion === "maren", dead, hp: unit.hp / unit.maxHp });
       rig.root.visible = dead < 1 || unit.kind === "watchfire";
-      if (l.ring) { l.ring.position.set(p.x, 0.1, p.z); l.ring.visible = !unit.dead; }
+      const seen = canSee(world, me, unit), hidden = unit.hiddenUntil > now;
+      if (rig.fade) { l.solid = ease(l.solid ?? 1, !hidden ? 1 : unit.team === 0 ? 0.38 : seen ? 0.3 : 0.05, 12, dt); rig.fade(l.solid); }
+      if (l.shadow) {
+        l.shadow.root.visible = unit.shadow !== null;
+        if (unit.shadow) {
+          l.shadow.root.position.set(unit.shadow.pos.x, 0, unit.shadow.pos.z);
+          l.shadow.root.rotation.y = -unit.shadow.facing;
+          l.shadow.update(dt, { time: 4, moving: 0, swing: -1, cast: null, shield: false, stunned: false, dashing: false, dead: 0, hp: 1 });
+        }
+      }
+      if (l.ring) { l.ring.position.set(p.x, 0.1, p.z); l.ring.visible = !unit.dead && (unit.team === 0 || seen); }
       if (l.stars) {
         const left = unit.blessings.find((b) => b.name === "star")?.left ?? 0;
         l.stars.visible = left > 0 && !unit.dead;
@@ -371,6 +430,26 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
       g.children.forEach((c, i) => { if (i) c.scale.set(0.95, (1.1 + Math.sin(i * 5) * 0.35) * fade + 0.01, 1); });
     });
   }
+  /** The moor goes dark and the moon crosses the sun, in the corner of the sky the player can see. */
+  function drawTotality(dt: number) {
+    const now = world.time, on = totality !== null && now < totality.until;
+    darkness = ease(darkness, on ? 1 : 0, on ? 2.6 : 2, dt);
+    if (darkness < 0.004) darkness = 0;
+    stage.darken(darkness);
+    if (totality && !on && darkness === 0) totality = null;
+    sun.visible = dial.visible = totality !== null && darkness > 0;
+    if (!totality || !sun.visible) return;
+    const t = Math.min(1, (now - totality.from) / (totality.until - totality.from)), slide = 1 - 2 * t, p = at(totality.by);
+    sun.position.set(0, 0.6, 0.5).unproject(camera).sub(camera.position).normalize().multiplyScalar(17).add(camera.position);
+    sun.scale.setScalar(4.9);
+    sun.material.uniforms.uMoon.value.set(2.3 * Math.sign(slide) * Math.abs(slide) ** 2.4, 0.12 * slide);
+    sun.material.uniforms.uPower.value = darkness * 0.8;
+    dial.position.set(p.x, 0.13, p.z);
+    half[0].scale.setScalar(3.4); half[1].scale.setScalar(3.4); half[2].scale.setScalar(2.5);
+    dial.rotation.y = now * 0.35;
+    half.forEach((m, i) => { m.material.opacity = (i ? 0.6 : 0.08) * darkness * (totality!.by.dead ? 0 : 1); });
+  }
+
   function sync<T extends { id: number }, O extends THREE.Object3D>(have: Map<number, O>, want: T[], make: (t: T) => O, place: (t: T, o: O) => void) {
     for (const t of want) { let o = have.get(t.id); if (!o) { o = make(t); have.set(t.id, o); scene.add(o); } place(t, o); }
     for (const [id, o] of have) if (!want.some((t) => t.id === id)) { scene.remove(o); have.delete(id); }
@@ -417,9 +496,11 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
       camera.updateMatrixWorld();
       findCursor();
       drawAim();
+      drawTotality(live);
       stage.moor.update(world.time, focus);
       effects.update(live);
       drawOverlay(live);
+      document.getElementById("dim")!.classList.toggle("on", me.dimUntil > world.time && !me.dead);
       hud.update(aiming);
     },
     over: false,
@@ -428,6 +509,9 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
       for (const id of [...looks.keys()]) drop(id);
       for (const group of [shots, rings, fires]) for (const o of group.values()) scene.remove(o);
       stage.aim.visible = false;
+      stage.darken(0);
+      scene.remove(sun, dial);
+      document.getElementById("dim")!.classList.remove("on");
       pen.setTransform(1, 0, 0, 1, 0, 0);
       pen.clearRect(0, 0, overlay.width, overlay.height);
       effects.clear();

@@ -76,11 +76,15 @@ paint = paint * (1 - red[..., None] * 0.55) + rgb(S["lips"]) * (paint.mean(-1, k
 # scalp takes the hair colour
 scalp = np.clip((118 - sharp[..., 2]) / 26, 0, 1) * (rel[..., 1] > 0.35) * covered
 scalp = np.asarray(Image.fromarray((scalp * 255).astype("uint8")).filter(ImageFilter.GaussianBlur(5)), float) / 255
-paint = paint * (1 - scalp[..., None] * 0.8) + rgb(S["hair"]) * 0.5 * scalp[..., None] * 0.8
+paint = paint * (1 - scalp[..., None] * 0.8) + rgb(S.get("roots", S["hair"])) * 0.5 * scalp[..., None] * 0.8
 
 if S.get("shadow"):  # eye make-up
     lid = np.clip(near(0.5, 0.1, (0.3, 0.13)) + near(0.68, 0.16, (0.24, 0.13)) * 0.7, 0, 1)[..., None] * 0.62
     paint = paint * (1 - lid) + rgb(S["shadow"]) * (paint.mean(-1, keepdims=True) / 165) * lid
+if S.get("sigil"):  # a thin moon and a line of dots on her forehead
+    x, y = rel[..., 0], rel[..., 1]; moon = (np.hypot(x, y - 0.93) < 0.13) & (np.hypot(x, y - 0.985) > 0.115); line = (np.abs(x) < 0.02 * np.clip((1.36 - y) / 0.3, 0, 1)) & (y > 0.62) & (y < 1.36)
+    dots = sum((np.hypot(np.abs(x) - dx, y - dy) < r) for dx, dy, r in ((0.2, 0.98, 0.022), (0.31, 1.03, 0.018), (0.41, 1.1, 0.014), (0, 0.55, 0.022)))
+    ink = np.asarray(Image.fromarray(((moon | line | (dots > 0)) * covered * 255).astype("uint8")).filter(ImageFilter.GaussianBlur(1.6)), float)[..., None] / 255 * 0.88; paint = paint * (1 - ink) + rgb("#1b1016") * ink
 # pores, fine lines and freckles, placed on the real surface so they never stretch
 pores = noise3(place, 46, 1.0) * 0.55 + noise3(place, 92, 5.0) * 0.45
 blotch = noise3(place, 2.4, 9.0) * 0.5 + noise3(place, 6.5, 3.0) * 0.5
@@ -115,17 +119,23 @@ from PIL import ImageEnhance
 iris = Image.open(f"{PROXY}/eyes/HighPolyEyes/textures/{S['eyes']}").convert("RGBA").resize((1024, 1024), Image.LANCZOS)
 soft = ImageEnhance.Color(iris.convert("RGB")).enhance(0.6).convert("RGBA"); soft.putalpha(iris.getchannel("A")); iris = soft
 if "iris" in S: a = np.asarray(iris, float).copy(); a[..., :3] = np.clip(a[..., :3] * S["iris"], 0, 255); iris = Image.fromarray(a.astype("uint8"), "RGBA")
-add("eyes", to_mesh(p, uv, faces, w), {"alphaMode": "BLEND", "pbrMetallicRoughness": {"baseColorTexture": image(iris, 92), "metallicFactor": 0, "roughnessFactor": 0.06}})
+m = to_mesh(p, uv, faces, w)
+if "eye_glow" in S: m["c"] = np.where(m["p"][:, :1] < 0, (rgb(S["eye_glow"][0]) / 255) ** 2.2, (rgb(S["eye_glow"][1]) / 255) ** 2.2)
+add("eyes", m, {"alphaMode": "BLEND", "pbrMetallicRoughness": {"baseColorTexture": image(iris, 92), "metallicFactor": 0, "roughnessFactor": 0.06}})
 for kind, name, texture, colour in (("eyebrows", S["brows"], f"{S['brows']}.png", S["brow"]), ("eyelashes", "eyelashes02", "eyelashes02.png", "#2a160e")):
     p, uv, faces, w = proxy(kind, name)
     add(kind, to_mesh(p, uv, faces, w), {"alphaMode": "BLEND", "doubleSided": True, "pbrMetallicRoughness": {"baseColorTexture": image(recolour(f"{PROXY}/{kind}/{name}/textures/{texture}", colour, 0.8, 1.2, 512)), "metallicFactor": 0, "roughnessFactor": 0.8}})
-def fade_hair(y):
+def fade_hair(p):
+    y = p[:, 1]
+    if "roots" in S:  # dark roots, and a different colour at the tips on each side
+        k = np.clip((y_of("head") - 0.6 - y) / 6.0, 0, 1)[:, None] ** 0.9; side = np.clip(p[:, :1] / 1.6 + 0.62, 0, 1); lin = lambda c: (rgb(c) / 255) ** 2.2 / (rgb(S["hair"]) / 255) ** 2.2
+        return lin(S["roots"]) * (1 - k) + (lin(S["tips"]) * side + lin(S["tips_sun"]) * (1 - side)) * k
     k = np.clip((y_of("head") - 0.1 - y) / 3.6, 0, 1)[:, None] ** 0.75
     return (1 - k) + k * (rgb(S["tips"]) / rgb(S["hair"])) ** 1.6
 p, uv, faces, w = proxy("hair", S["hairstyle"])
 strands = recolour(f"{PROXY}/hair/{S['hairstyle']}/textures/{S['hairstyle'].lower()}_diffuse.png", S["hair"], 0.5, 1.28, 1024)
 m = to_mesh(p, uv, faces, w)
-if S.get("tips"): m["c"] = fade_hair(m["p"][:, 1])
+if S.get("tips"): m["c"] = fade_hair(m["p"])
 add("hair", m, {"alphaMode": "MASK", "alphaCutoff": 0.38, "doubleSided": True, "pbrMetallicRoughness": {"baseColorTexture": image(strands, 90), "metallicFactor": 0, "roughnessFactor": 0.62}})
 
 # cloth
@@ -272,4 +282,6 @@ def tube(path, radius, squash, bone_weights, material, name, turns, sides=14, lu
 
 neck = heads[index["neck01"]]; one = lambda *b: (lambda v: v / v.sum())(np.array([dict(b).get(KEEP[o], 0) for o in order], float))
 
-exec(open(os.path.join(os.path.dirname(__file__), "outfits", S["outfit"] + ".py")).read())
+outfits = os.path.join(os.path.dirname(__file__), "outfits")
+if S.get("bare"): exec(open(os.path.join(outfits, "shared.py")).read())
+exec(open(os.path.join(outfits, S["outfit"] + ".py")).read())

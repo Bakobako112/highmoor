@@ -1,7 +1,8 @@
-import type { Growth, Key, Unit, Vec, World } from "../types";
+import type { Growth, Key, Phase, Unit, Vec, World } from "../types";
 import { alina } from "./alina";
 import { maren } from "./maren";
 import { oru } from "./oru";
+import { zella } from "./zella";
 
 export type Ability = {
   name: string;
@@ -13,6 +14,10 @@ export type Ability = {
   // what to draw while aiming
   aim: { shape: "line"; width: number } | { shape: "circle"; radius: number } | { shape: "self"; radius: number } | { shape: "friend" } | { shape: "everyone" };
   fire: (world: World, unit: Unit, aim: Vec) => void;
+  // for spells that change: what this press would do right now
+  now?: (world: World, unit: Unit) => Partial<Pick<Ability, "name" | "range" | "aim">>;
+  // while this is true it can be pressed again, for free
+  again?: { ready: (world: World, unit: Unit) => boolean; fire: (world: World, unit: Unit) => void };
 };
 
 export type Champion = {
@@ -25,6 +30,8 @@ export type Champion = {
   // put an image here to use it as splash art, otherwise the 3D model is shown
   splash?: string;
   stats: Pick<Unit, "maxHp" | "damage" | "range" | "attackEvery" | "speed" | "armor" | "magicResist" | "hpRegen" | "radius" | "ranged"> & Partial<Pick<Unit, "maxMana" | "manaRegen">>;
+  // which half comes first, for champions who switch
+  phase?: Phase;
   // added every level
   growth: Growth;
   perGold: Growth;
@@ -35,5 +42,10 @@ export type Champion = {
   think: (world: World, unit: Unit, target: Unit, distance: number) => Key | null;
 };
 
-export const CHAMPIONS: Champion[] = [alina, maren, oru];
+export const CHAMPIONS: Champion[] = [zella, alina, maren, oru];
 export const champion = (id: string) => CHAMPIONS.find((c) => c.id === id)!;
+
+export function abilityNow(world: World, unit: Unit, key: Key): Ability {
+  const ability = champion(unit.champion!).abilities[key];
+  return ability.now ? { ...ability, ...ability.now(world, unit) } : ability;
+}

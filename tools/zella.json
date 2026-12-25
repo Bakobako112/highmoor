@@ -1,0 +1,24 @@
+{
+  "shape": {
+    "macrodetails/universal-female-young-averagemuscle-averageweight": 0.55,
+    "macrodetails/universal-female-young-averagemuscle-minweight": 0.25,
+    "macrodetails/universal-female-young-maxmuscle-averageweight": 0.2,
+    "macrodetails/caucasian-female-young": 0.45,
+    "macrodetails/asian-female-young": 0.42,
+    "macrodetails/african-female-young": 0.13,
+    "macrodetails/proportions/female-young-averagemuscle-averageweight-idealproportions": 0.5,
+    "macrodetails/height/female-young-averagemuscle-averageweight-maxheight": 0.26,
+    "head/head-oval": 0.35, "head/head-diamond": 0.25, "chin/chin-width-decr": 0.25, "chin/chin-bones-incr": 0.2, "chin/chin-triangle": 0.15,
+    "cheek/l-cheek-bones-incr": 0.8, "cheek/r-cheek-bones-incr": 0.8, "cheek/l-cheek-volume-decr": 0.25, "cheek/r-cheek-volume-decr": 0.25,
+    "nose/nose-width2-decr": 0.4, "nose/nose-scale-horiz-decr": 0.35, "nose/nose-hump-incr": 0.08, "nose/nose-point-up": 0.12,
+    "mouth/mouth-lowerlip-volume-incr": 0.5, "mouth/mouth-upperlip-volume-incr": 0.35, "mouth/mouth-cupidsbow-incr": 0.35, "mouth/mouth-angles-down": 0.12,
+    "eyes/l-eye-scale-incr": 0.26, "eyes/r-eye-scale-incr": 0.26, "eyes/l-eye-corner2-up": 0.6, "eyes/r-eye-corner2-up": 0.6, "eyebrows/eyebrows-angle-up": 0.4, "eyebrows/eyebrows-trans-down": 0.15
+  },
+  "style": {
+    "outfit": "eclipse", "bare": true, "sigil": true,
+    "skin": "young_caucasian_female/textures/young_lightskinned_female_diffuse2.png", "tone": "#a87a5e", "lips": "#7d343f", "shadow": "#3d2230",
+    "eyes": "lightblue_eye.png", "eye_glow": ["#ff9a4a", "#b79aff"], "brows": "eyebrow006", "brow": "#1d1316",
+    "hairstyle": "long01", "hair": "#d8cfe4", "roots": "#15101c", "tips": "#6a34c4", "tips_sun": "#7a4426",
+    "leather": "#1a1620", "silk": "#4a2191", "lining": "#5a3587", "steel": "#33344a", "boots": "#2a2836"
+  }
+}

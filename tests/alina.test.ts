@@ -180,8 +180,8 @@ describe("Wish Upon the Stars", () => {
     hurt(world, me, foe, 99999, false, "true");
     expect(friend.assists).toBe(1);
     expect(friend.gold - gold).toBeCloseTo(110 + 40);
-    // 100 gold is worth 34 health on Oru
-    expect(friend.maxHp - health).toBe(40 + 34 * (Math.floor(friend.gold / 100) - Math.floor(gold / 100)));
+    // 100 gold is worth 38 health on Oru
+    expect(friend.maxHp - health).toBe(40 + 38 * (Math.floor(friend.gold / 100) - Math.floor(gold / 100)));
     const happy = friend.blessings.find((b) => b.name === "happy")!;
     for (let i = 0; i < 5; i++) happy.onTakedown!(world, friend);
     expect(friend.feast).toMatchObject({ stacks: 3, total: 120 });

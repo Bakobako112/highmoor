@@ -10,6 +10,11 @@ export const enemiesOf = (world: World, unit: { team: number }) => world.units.f
 export const near = (world: World, unit: { team: number }, pos: Vec, radius: number) =>
   enemiesOf(world, unit).filter((u) => dist(u.pos, pos) <= radius + u.radius);
 
+// a hidden champion is only seen up close, a dimmed one only sees what is close
+export const HIDE_RANGE = 4;
+export const DIM_SIGHT = 5;
+export const canSee = (world: World, unit: { pos: Vec }, target: Unit) => target.hiddenUntil <= world.time || dist(unit.pos, target.pos) <= HIDE_RANGE + target.radius;
+
 export function later(world: World, seconds: number, run: (world: World) => void) {
   world.timers.push({ at: world.time + seconds, run });
 }
@@ -92,10 +97,10 @@ function useBlessings(world: World, holder: Unit, target: Unit, via: Via) {
 function die(world: World, unit: Unit, killer: Unit) {
   unit.hp = 0;
   unit.dead = true;
-  unit.casting = unit.windup = unit.dash = unit.burn = unit.starburn = unit.mark = null;
+  unit.casting = unit.windup = unit.dash = unit.burn = unit.starburn = unit.mark = unit.scorch = unit.gloom = unit.eclipsed = unit.shadow = null;
   unit.order = { type: "idle" };
   unit.blessings = [];
-  unit.frenzy.until = unit.bewitched.until = 0;
+  unit.frenzy.until = unit.bewitched.until = unit.hiddenUntil = unit.dimUntil = unit.longUntil = 0;
 
   // everyone who helped, latest first
   const helpers = [...unit.hurtBy].filter(([, at]) => world.time - at < 8).sort((a, b) => b[1] - a[1])

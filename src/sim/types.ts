@@ -30,6 +30,8 @@ export type Blessing = {
   onTakedown?: (world: World, holder: Unit) => void;
 };
 
+export type Phase = "solar" | "lunar";
+
 export type Growth = Partial<Record<"maxHp" | "damage" | "armor" | "magicResist" | "maxMana" | "hpRegen" | "manaRegen" | "attackSpeed" | "ap", number>>;
 
 export type Unit = {
@@ -76,6 +78,21 @@ export type Unit = {
   dash: Dash | null;
   burn: Burn | null;
   starburn: Burn | null;
+  // Zella: which half is next, and what she leaves on people
+  phase: Phase | null;
+  scorch: Burn | null;
+  gloom: { source: number; until: number } | null;
+  eclipsed: { by: number; until: number } | null;
+  // every spell is both sun and moon until then
+  dualUntil: number;
+  // the next damaging spell reaches further
+  longUntil: number;
+  shadow: { pos: Vec; facing: number; until: number } | null;
+  hiddenUntil: number;
+  // cannot hide until then
+  revealedUntil: number;
+  // cannot see far until then
+  dimUntil: number;
   blessings: Blessing[];
   mark: { by: number; cast: number; until: number } | null;
   frenzy: { amount: number; until: number };
@@ -100,7 +117,7 @@ export type Unit = {
 
 export type Projectile = {
   id: number;
-  look: "ember" | "spark" | "toll" | "bolt" | "star";
+  look: "ember" | "spark" | "toll" | "bolt" | "star" | "crescent" | "sun" | "moon";
   team: Team;
   owner: number;
   pos: Vec;
@@ -133,8 +150,8 @@ export type GameEvent =
   | { type: "damage"; target: number; amount: number; source: number; big: boolean }
   | { type: "heal"; target: number; amount: number }
   | { type: "swing"; unit: number }
-  | { type: "cast"; unit: number; key: Key; aim: Vec }
-  | { type: "land"; unit: number; key: Key; pos: Vec; radius: number }
+  | { type: "cast"; unit: number; key: Key; aim: Vec; mode?: Phase | "both"; again?: boolean }
+  | { type: "land"; unit: number; key: Key; pos: Vec; radius: number; mode?: Phase | "both" }
   | { type: "chime"; unit: number }
   | { type: "death"; unit: number; killer: number }
   | { type: "respawn"; unit: number }
@@ -145,6 +162,11 @@ export type GameEvent =
   | { type: "star"; target: number; time: number }
   | { type: "blessed"; unit: number; name: Blessing["name"]; seconds: number }
   | { type: "wishes"; caster: number; happy: number[]; bad: number[] }
+  | { type: "beam"; unit: number; from: Vec; to: Vec; width: number }
+  | { type: "sky"; look: Phase; pos: Vec; radius: number; time: number }
+  | { type: "eclipse"; target: number }
+  | { type: "totality"; unit: number; pos: Vec; seconds: number }
+  | { type: "finale"; targets: number[] }
   | { type: "wave" }
   | { type: "over"; winner: Team };
 

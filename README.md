@@ -4,11 +4,12 @@ A 3D arena game for the browser. Two watchfires stand on a moor at dusk. Lead yo
 
 ## Champions
 
+- **Zella, The Eclipse Accomplice.** Mage. Every spell switches between sun and moon, and both together make an Eclipse.
 - **Alina, The Star Baroness.** Mage. Rains stars, shields and heals a friend, and turns enemies on each other.
 - **Maren, The Lamplighter.** Marksman. Sets things on fire and vaults away.
 - **Oru, The Last Bell.** Tank. A stone giant with a cracked bell in its chest.
 
-The world, the champions, the icons and the sounds are original. Alina and Maren are built from free, public domain human data (see Credits), and dressed by our own code.
+The world, the champions, the icons and the sounds are original. Zella, Alina and Maren are built from free, public domain human data (see Credits), and dressed by our own code.
 
 ```bash
 npm install
@@ -52,7 +53,7 @@ Only use art you made or have permission to use.
 
 ## Credits
 
-- Alina: character, abilities, splash art and icons by Sergi Avlokhashvili
+- Zella and Alina: characters, abilities, splash art and icons by Sergi Avlokhashvili
 - Human body, face shapes, skeleton, skin, eyes and hair: [MakeHuman](https://github.com/makehumancommunity/makehuman) (CC0)
 - Human movement: [CMU motion capture](http://mocap.cs.cmu.edu), converted by B. Hahne (free to use)
 - Sky and light: Spruit Sunrise from [Poly Haven](https://polyhaven.com) (CC0)

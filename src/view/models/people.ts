@@ -1,26 +1,28 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { clone } from "three/examples/jsm/utils/SkeletonUtils.js";
-import { body, ease, halo, joint, lathe, light as shining, mat, mesh, noise, starShape, type Rig } from "../kit";
+import { boulder, stone, sunDisc } from "../surface";
+import { body, crescentShape, ease, halo, joint, lathe, light as shining, mat, mesh, noise, starShape, type Rig } from "../kit";
 
 type Clip = { frames: number; speed: number; height: number[]; rotation: string };
 let motion: { fps: number; bones: string[]; clips: Record<string, Clip & { q: Int16Array }> };
 const people = new Map<string, THREE.Object3D>();
 
-export async function loadPeople(names: string[], progress: (part: number) => void) {
+export async function loadMotion() {
+  const m = await (await fetch("models/motion.json")).json();
+  for (const c of Object.values(m.clips) as (Clip & { q: Int16Array })[]) c.q = new Int16Array(Uint8Array.from(atob(c.rotation), (x) => x.charCodeAt(0)).buffer);
+  motion = m;
+}
+
+export async function loadPerson(name: string, progress: (part: number) => void) {
   const loader = new GLTFLoader().register((parser) => {
     // plain image loading works on more sites than the default
     parser.textureLoader = new THREE.TextureLoader(parser.options.manager);
     return { name: "plain images" };
   });
-  const done = new Array(names.length).fill(0);
-  const [m] = await Promise.all([
-    fetch("models/motion.json").then((r) => r.json()),
-    ...names.map((name, i) => loader.loadAsync(`models/${name}.glb`, (e) => { done[i] = e.total ? e.loaded / e.total : 0.5; progress(done.reduce((a, b) => a + b, 0) / names.length); })
-      .then((g) => { prepare(g.scene); people.set(name, g.scene); })),
-  ]);
-  for (const c of Object.values(m.clips) as (Clip & { q: Int16Array })[]) c.q = new Int16Array(Uint8Array.from(atob(c.rotation), (x) => x.charCodeAt(0)).buffer);
-  motion = m;
+  const g = await loader.loadAsync(`models/${name}.glb`, (e) => progress(e.total ? Math.min(1, e.loaded / e.total) : 0.5));
+  prepare(g.scene);
+  people.set(name, g.scene);
 }
 
 function prepare(root: THREE.Object3D) {
@@ -40,8 +42,8 @@ function prepare(root: THREE.Object3D) {
     }
     if (m.name === "eyes" || m.name === "eyebrows" || m.name === "eyelashes") { o.castShadow = false; m.depthWrite = m.name === "eyes"; o.renderOrder = m.name === "eyes" ? 1 : 2; }
     if (m.name === "eyes") { m.roughness = 0.32; m.envMapIntensity = 1.4; }
-    if (m.name === "cape" || m.name.endsWith("petals")) { o.castShadow = false; m.depthWrite = false; o.renderOrder = m.name === "cape" ? 3 : 4; }
-    if (m.name === "locks") { m.alphaToCoverage = true; m.alphaTest = 0.35; m.envMapIntensity = 0.7; }
+    if (m.name === "cape" || m.name.endsWith("petals") || m.name.startsWith("veil")) { o.castShadow = false; m.depthWrite = false; o.renderOrder = m.name === "cape" ? 3 : 4; }
+    if (m.name === "locks" || m.name === "strands") { m.alphaToCoverage = true; m.alphaTest = 0.35; m.envMapIntensity = 0.7; }
     if (m.name === "hair") { m.alphaToCoverage = true; m.alphaTest = 0.3; m.envMapIntensity = 0.7; }
   });
 }
@@ -218,18 +220,18 @@ const STAR = starShape(), GOLD_STAR = mat("#ffcf7a", { glow: 1.6, rough: 0.25, m
 
 // cloth and hair drift on their own: the loose end moves the most
 function drift(model: THREE.Object3D) {
-  const wind = { uTime: { value: 0 }, uTrail: { value: 0 } }, amount: Record<string, number> = { cape: 1, skirt: 0.32, lining: 0.32, locks: 0.3 };
+  const wind = { uTime: { value: 0 }, uTrail: { value: 0 }, uSide: { value: 0 } }, amount: Record<string, number> = { cape: 1, skirt: 0.32, lining: 0.32, locks: 0.3, panel: 0.34, veil: 0.8, "front drape": 0.16 };
   model.traverse((o) => {
     if (!(o instanceof THREE.SkinnedMesh)) return;
-    const loose = amount[(o.material as THREE.Material).name];
+    const name = (o.material as THREE.Material).name, loose = amount[Object.keys(amount).find((k) => name.startsWith(k)) ?? ""];
     if (!loose) return;
     const m = (o.material as THREE.MeshStandardMaterial).clone();
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, wind);
-      s.vertexShader = `uniform float uTime, uTrail;\n${s.vertexShader}`.replace("#include <begin_vertex>", `#include <begin_vertex>
+      s.vertexShader = `uniform float uTime, uTrail, uSide;\n${s.vertexShader}`.replace("#include <begin_vertex>", `#include <begin_vertex>
         float end = uv.y * uv.y * ${loose.toFixed(2)};
         transformed.z -= end * (uTrail * .5 + .05 * sin(uTime * 1.7 + uv.x * 7. + uv.y * 4.));
-        transformed.x += end * .07 * sin(uTime * 1.2 + uv.y * 5. + uv.x * 3.);
+        transformed.x += end * uSide + end * .07 * sin(uTime * 1.2 + uv.y * 5. + uv.x * 3.);
         transformed.y += end * (uTrail * .22 + .03 * sin(uTime * 2.1 + uv.x * 11.));`);
     };
     m.customProgramCacheKey = () => `drift${loose}`;
@@ -354,6 +356,149 @@ export function buildAlina(): Rig {
       const fall = smooth(0, 0.5, s.dead);
       inner.rotation.x = -fall * 1.45;
       inner.position.y = (0.3 + breathe * 0.035) * (1 - fall) + fall * 0.14 - Math.max(0, s.dead - 0.7) * 1.2;
+    },
+  };
+}
+
+const MOON = crescentShape(), MOONLIGHT = new THREE.MeshPhysicalMaterial({ color: "#dfe8ff", roughness: 0.35, emissive: "#8fb0ff", emissiveIntensity: 1.5, iridescence: 0.6 });
+const SILVER = mat("#c4cbdd", { rough: 0.25, metal: 0.95 }), PLANET = mat("#0c0a10", { rough: 0.22, metal: 0.4 });
+
+export function buildZella(): Rig {
+  const { root, inner } = body(1.52), p = person("zella"), wind = drift(p.model);
+  inner.add(p.model);
+  p.grip("Right", 0.2);
+  p.grip("Left", 0.28);
+
+  // a thin tilted ring over her head, with three small dark planets
+  const ring = joint(p.bones.head, 0, 0.205, -0.02);
+  ring.rotation.set(0.22, 0, -0.16);
+  mesh(new THREE.TorusGeometry(0.155, 0.0035, 8, 80).rotateX(Math.PI / 2), SILVER, ring);
+  const planets = [0.02, 0.013, 0.009].map((r) => mesh(new THREE.SphereGeometry(r, 18, 14), PLANET, ring));
+
+  // loose rings around both wrists
+  const cuffs = (["Left", "Right"] as const).map((side) => {
+    const c = joint(p.bones[`hand${side}`]);
+    mesh(new THREE.TorusGeometry(0.058, 0.0032, 8, 48), side === "Left" ? SILVER : mat("#d8a25a", { rough: 0.25, metal: 0.95 }), c);
+    return c;
+  });
+
+  // the sun in her right hand, the moon in her left
+  const sun = new THREE.Group(), disc = sunDisc(0.7), sunLight = new THREE.PointLight("#ff9a45", 8, 8, 1.8);
+  sun.add(disc, halo("#ff7a20", 0.8, 0.16), sunLight);
+  const moon = new THREE.Group(), blade = mesh(MOON, MOONLIGHT, moon), moonLight = new THREE.PointLight("#8fa6ff", 7, 8, 1.8), mist = [0, 1, 2].map((i) => {
+    const h = halo("#a9bfff", 0.36 - i * 0.06, 0.22);
+    moon.add(h);
+    return h;
+  });
+  blade.scale.setScalar(0.115);
+  blade.castShadow = false;
+  moon.add(moonLight);
+  inner.add(sun, moon);
+
+  // stones that float around her on the champion screen
+  const rubble = new THREE.Group(), black = stone({ color: "#57525c", scale: 1.6, bump: 1.6 }), stones = Array.from({ length: 11 }, (_, i) => {
+    const r = 0.009 + noise(i, 2) ** 2 * 0.03;
+    return mesh(boulder(r, r * 1.5, r, (i % 6) + 50, 4), black, rubble);
+  });
+  inner.add(rubble);
+
+  let warm = 1, cool = 1, solid = 1, dark = false, stride = Math.random();
+  const hand = new THREE.Vector3(), last = new THREE.Vector3();
+  return {
+    root, height: 2.85,
+    fade(k) {
+      if (Math.abs(k - solid) < 0.004) return;
+      solid = k;
+      p.model.traverse((o) => {
+        if (!(o instanceof THREE.Mesh)) return;
+        if (!o.userData.own) {
+          // own copies, so nobody else on the moor fades with her
+          const from = o.material as THREE.MeshStandardMaterial, m = from.clone();
+          m.onBeforeCompile = from.onBeforeCompile;
+          m.customProgramCacheKey = from.customProgramCacheKey;
+          o.userData.own = { opacity: from.opacity, transparent: from.transparent, shadow: o.castShadow };
+          o.material = m;
+        }
+        const m = o.material as THREE.MeshStandardMaterial, own = o.userData.own;
+        m.opacity = own.opacity * k;
+        if (m.transparent !== (own.transparent || k < 0.99)) { m.transparent = own.transparent || k < 0.99; m.needsUpdate = true; }
+        o.castShadow = own.shadow && k > 0.6;
+      });
+    },
+    shade() {
+      dark = true;
+      const shadow = new THREE.MeshStandardMaterial({ color: "#0b0616", roughness: 1, emissive: "#4a23a8", emissiveIntensity: 0.5, transparent: true, opacity: 0.72 });
+      root.traverse((o) => { if (o instanceof THREE.Mesh) { o.material = shadow; o.castShadow = false; } if (o instanceof THREE.Light) o.visible = false; });
+      sun.visible = moon.visible = rubble.visible = false;
+    },
+    update(dt, s) {
+      const run = s.moving, breathe = Math.sin(s.time * 1.3), phase = s.phase ?? "both";
+      stride += dt * 1.28 * (0.4 + run * 0.6);
+      p.sample("idle", s.time * 0.7, 1);
+      p.sample("run", stride, run * 0.92);
+      const still = 1 - run;
+      for (const [side, k] of [["Left", 1], ["Right", -1]] as const) { p.turn(`thigh${side}`, 0, 0.12 * k * still, 0.07 * k * still); p.turn(`foot${side}`, 0, 0.16 * k * still, -0.06 * k * still); }
+
+      // palms open: the sun held up on one side, the moon low on the other
+      let rUp = v(-0.62, -0.68 - run * 0.1, 0.22 - run * 0.2), rLow = v(-0.5, 0.42 + breathe * 0.04 - run * 0.2, 0.66), lUp = v(0.6, -0.78, 0.1 - run * 0.25), lLow = v(0.52, -0.36 - breathe * 0.04, 0.68 - run * 0.3);
+      if (s.portrait) { rUp = v(-0.8, -0.5, 0.2); rLow = v(-0.62, 0.68 + breathe * 0.03, 0.34); lUp = v(0.55, -0.82, 0.12); lLow = v(0.36, -0.5, 0.7); }
+      const mix = (from: THREE.Vector3, k: number, x: number, y: number, z: number) => from.multiplyScalar(1 - k).add(v(x, y, z).multiplyScalar(k)).normalize();
+      // throws with whichever hand the spell belongs to
+      const swing = (moonHand: boolean, up: number, go: number, k: number) => {
+        const m = moonHand ? 1 : -1, a = moonHand ? lUp : rUp, b = moonHand ? lLow : rLow;
+        mix(a, k, (0.75 - go * 0.6) * m, 0.3 - go * 0.35, -0.3 + go * 1.25);
+        mix(b, k, 0.15 * m, 0.9 - go * 0.85, -0.2 + go * 1.25);
+        p.turn("spine", go * 0.12 * k, (0.35 * up - 0.7 * go) * m * k);
+      };
+      if (s.swing >= 0) { const back = smooth(0, 0.34, s.swing), go = smooth(0.36, 0.54, s.swing), end = smooth(0.74, 1, s.swing); swing(phase === "lunar", back, go, back * (1 - end)); }
+      if (s.cast) {
+        const t = Math.min(1, s.cast.t), up = smooth(0, 0.3, t), go = smooth(0.34, 0.54, t), end = smooth(0.74, 1, t), k = up * (1 - end), mode = s.cast.mode ?? "both";
+        if (s.cast.key === "q") { if (mode !== "lunar") swing(false, up, go, k); if (mode !== "solar") swing(true, up, go, k); }
+        if (s.cast.key === "w") {
+          if (mode !== "lunar") { mix(rUp, k, -0.35, 0.9 - go * 1.0, 0.25 + go * 0.5); mix(rLow, k, -0.1, 1 - go * 1.3, 0.1 + go * 0.7); }
+          if (mode !== "solar") { mix(lUp, k, 0.35, 0.9 - go * 1.0, 0.25 + go * 0.5); mix(lLow, k, 0.1, 1 - go * 1.3, 0.1 + go * 0.7); }
+          p.turn("spine", (-0.12 * up + 0.3 * go) * (1 - end), 0);
+        }
+        if (s.cast.key === "e") { const shut = up * (1 - go); mix(rUp, k, -0.4 - go * 0.6, -0.4 + go * 0.4, 0.8 - go * 0.6); mix(rLow, k, 0.8 * shut - 0.8 * go, 0.4, 0.5); mix(lUp, k, 0.4 + go * 0.6, -0.4 + go * 0.4, 0.8 - go * 0.6); mix(lLow, k, -0.8 * shut + 0.8 * go, 0.4, 0.5); }
+        if (s.cast.key === "r") { mix(rUp, k, -0.5, 0.88, 0.12); mix(rLow, k, -0.12, 1, 0.08); mix(lUp, k, 0.5, 0.88, 0.12); mix(lLow, k, 0.12, 1, 0.08); p.turn("spine", -0.2 * k, 0); }
+      }
+      p.point("armRight", rUp); p.point("forearmRight", rLow); p.point("armLeft", lUp); p.point("forearmLeft", lLow);
+      if (s.stunned) p.turn("head", 0.2 + Math.sin(s.time * 6) * 0.08, Math.sin(s.time * 4) * 0.2);
+      if (s.portrait) p.face(-0.04 + Math.sin(s.time * 0.4) * 0.05, 0.05, 1); else p.face(0, s.cast?.key === "r" ? -0.4 : 0.06, 0.8);
+
+      wind.uTime.value = s.time;
+      const pull = root.position.clone().sub(last).length();
+      last.copy(root.position);
+      wind.uTrail.value = ease(wind.uTrail.value, s.portrait ? 0.3 : Math.min(1.4, pull / Math.max(dt, 0.001) / 6.5), 4, dt);
+      wind.uSide.value = ease(wind.uSide.value, s.portrait ? 0.85 + Math.sin(s.time * 0.6) * 0.12 : 0.12, 2, dt);
+
+      planets.forEach((o, i) => { const a = s.time * (0.5 - i * 0.09) + i * 2.2; o.position.set(Math.sin(a) * 0.155, 0, Math.cos(a) * 0.155); });
+      cuffs.forEach((c, i) => c.rotation.set(Math.PI / 2 + Math.sin(s.time * 0.9 + i) * 0.35, Math.cos(s.time * 0.7 + i * 2) * 0.35, 0));
+
+      if (!dark) {
+        const alive = (1 - s.dead) * solid;
+        warm = ease(warm, phase === "both" ? 1.15 : phase === "solar" ? 1 : 0.42, 8, dt);
+        cool = ease(cool, phase === "both" ? 1.15 : phase === "lunar" ? 1 : 0.42, 8, dt);
+        p.model.updateMatrixWorld(true);
+        M.copy(inner.matrixWorld).invert();
+        hand.setFromMatrixPosition(p.bones.middle1Right.matrixWorld).applyMatrix4(M);
+        sun.position.copy(hand).add(DIR.set(-0.03, 0.15, 0.03));
+        sun.scale.setScalar(Math.max(0.01, warm * alive * (1 + Math.sin(s.time * 5) * 0.03)));
+        disc.material.uniforms.uPower.value = Math.min(1, warm) * alive;
+        sunLight.intensity = (s.portrait ? 2.2 : 6) * warm * alive;
+        hand.setFromMatrixPosition(p.bones.middle1Left.matrixWorld).applyMatrix4(M);
+        moon.position.copy(hand).add(DIR.set(0.11, 0.09, 0.05));
+        moon.scale.setScalar(Math.max(0.01, cool * alive));
+        blade.rotation.set(0.15, s.portrait ? -0.25 : s.time * 0.8, -0.35 + Math.sin(s.time * 0.8) * 0.08);
+        mist.forEach((h, i) => { const a = s.time * 1.4 + i * 2.1; h.position.set(0.04 + i * 0.05 + Math.sin(a) * 0.03, Math.cos(a) * 0.04, -0.03 * i); });
+        moonLight.intensity = (s.portrait ? 2.2 : 6) * cool * alive;
+      }
+      rubble.visible = s.portrait === true && !dark;
+      if (rubble.visible) stones.forEach((o, i) => { const a = i * 2.4 + s.time * 0.09, r = 0.72 + noise(i, 5) * 0.55; o.position.set(Math.sin(a) * r, 0.25 + noise(i, 6) * 1.25 + Math.sin(s.time * 0.8 + i) * 0.03, Math.cos(a) * r * 0.7); o.rotation.set(s.time * 0.3 + i, s.time * 0.2 * (i % 2 ? 1 : -1), i); });
+
+      const fall = smooth(0, 0.5, s.dead);
+      inner.rotation.x = -fall * 1.45;
+      inner.position.y = fall * 0.12 - Math.max(0, s.dead - 0.7) * 1.2;
     },
   };
 }

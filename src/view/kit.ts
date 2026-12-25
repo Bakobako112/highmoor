@@ -84,6 +84,16 @@ export function starShape(points = 5, inner = 0.45, thick = 0.32) {
   return g;
 }
 
+/** A crescent lying in the xy plane, the round side towards +x. */
+export function crescentShape(thick = 0.1) {
+  const tip = 1.98, inner = new THREE.Vector2(-0.52, 0), x = Math.cos(tip), y = Math.sin(tip), r = Math.hypot(x - inner.x, y), a = Math.atan2(y, x - inner.x);
+  const s = new THREE.Shape();
+  s.absarc(0, 0, 1, -tip, tip, false);
+  s.absarc(inner.x, 0, r, a, -a, true);
+  const g = new THREE.ExtrudeGeometry(s, { depth: thick, bevelEnabled: true, bevelThickness: thick * 0.6, bevelSize: 0.035, bevelSegments: 3, curveSegments: 40 });
+  return g.translate(0, 0, -thick / 2);
+}
+
 export const ease = (current: number, target: number, speed: number, dt: number) => current + (target - current) * (1 - Math.exp(-speed * dt));
 
 export type Pose = {
@@ -91,7 +101,9 @@ export type Pose = {
   moving: number;
   // 0 to 1 while hitting, -1 otherwise
   swing: number;
-  cast: { key: string; t: number } | null;
+  cast: { key: string; t: number; mode?: "solar" | "lunar" | "both" } | null;
+  // Zella: which hand is awake
+  phase?: "solar" | "lunar" | "both";
   shield: boolean;
   stunned: boolean;
   dashing: boolean;
@@ -101,7 +113,15 @@ export type Pose = {
   // champion screen: look at the camera
   portrait?: boolean;
 };
-export type Rig = { root: THREE.Group; height: number; update: (dt: number, pose: Pose) => void };
+export type Rig = {
+  root: THREE.Group;
+  height: number;
+  update: (dt: number, pose: Pose) => void;
+  // 1 solid, 0 gone
+  fade?: (solid: number) => void;
+  // turns this copy into a dark shadow, for good
+  shade?: () => void;
+};
 
 // joins parts that never move on their own, far fewer draw calls. set userData.keep to leave one out
 export function fuse(root: THREE.Object3D) {

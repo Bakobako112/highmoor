@@ -9,22 +9,24 @@ import type { Skill } from "./sim/ai";
 import { champion, CHAMPIONS } from "./sim/champions";
 import { KEYS } from "./sim/types";
 import { icon } from "./ui/hud";
-import { createStage, RIGS } from "./view/stage";
+import { loadPerson } from "./view/models/people";
+import { createStage, PEOPLE, RIGS } from "./view/stage";
 import type { Rig } from "./view/kit";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const start = $<HTMLButtonElement>("start");
-const stage = await createStage($<HTMLCanvasElement>("view"), (part) => { start.textContent = `Loading ${Math.round(part * 100)}%`; });
-let picked = "alina", match: Match | null = null, last = performance.now(), clock = 0, muted = false;
+const stage = await createStage($<HTMLCanvasElement>("view"));
+let picked = CHAMPIONS[0].id, match: Match | null = null, last = performance.now(), clock = 0, muted = false;
 
 // champion screen: the real model, standing on the moor
-const models = new Map<string, Rig>();
+const models = new Map<string, Rig>(), ready = new Set(CHAMPIONS.map((c) => c.id).filter((id) => !PEOPLE.includes(id)));
 let shownAt = -9;
 // splash art if there is some, or the real model
 function showArt(art: boolean) {
   $("splash").hidden = !art;
   $("look").hidden = !champion(picked).splash;
-  $("look").textContent = art ? "See the 3D model" : "See the splash art";
+  $<HTMLButtonElement>("look").disabled = !ready.has(picked);
+  $("look").textContent = !ready.has(picked) ? "Loading the 3D model" : art ? "See the 3D model" : "See the splash art";
 }
 $("look").addEventListener("click", () => showArt($("splash").hidden));
 function show(id: string) {
@@ -41,12 +43,13 @@ function show(id: string) {
   const splash = $<HTMLImageElement>("splash");
   if (c.splash) { splash.src = c.splash; splash.alt = `${c.name}, ${c.title}`; }
   showArt(!!c.splash);
+  if (!ready.has(id)) { for (const rig of models.values()) stage.scene.remove(rig.root); return; }
   if (!models.has(id)) { const rig = RIGS[id](); rig.root.position.set(0, 0, -1.5); rig.root.rotation.y = -Math.PI / 2 - 0.12; models.set(id, rig); }
   for (const [key, rig] of models) if (key === id) stage.scene.add(rig.root); else stage.scene.remove(rig.root);
 }
 const FACES: Record<string, string> = { oru: "oru-r", maren: "maren-passive" };
 $("picks").innerHTML = CHAMPIONS.map((c) => `<button data-id="${c.id}"><span class="arch">${icon(FACES[c.id] ?? c.id)}</span>${c.name}</button>`).join("");
-$("picks").addEventListener("click", (e) => { const b = (e.target as HTMLElement).closest("button"); if (b) { startAudio(); show(b.dataset.id!); if (b.dataset.id === "oru") sound.toll(); else if (b.dataset.id === "maren") sound.fire(); else sound.blessing(); } });
+$("picks").addEventListener("click", (e) => { const b = (e.target as HTMLElement).closest("button"); if (b) { startAudio(); show(b.dataset.id!); if (b.dataset.id === "oru") sound.toll(); else if (b.dataset.id === "maren") sound.fire(); else if (b.dataset.id === "zella") sound.eclipse(); else sound.blessing(); } });
 
 function toSelect() {
   match?.end();
@@ -66,8 +69,9 @@ function play() {
   $("hud").hidden = false;
   stage.studio.visible = false;
   const skill = (document.querySelector("#skill :checked") as HTMLInputElement).value as Skill;
-  const draw = (from: string[]) => from.splice(Math.floor(Math.random() * from.length), 1)[0], all = CHAMPIONS.map((c) => c.id), bag = [...all];
-  match = createMatch(stage, [picked, draw(all.filter((id) => id !== picked))], [draw(bag), draw(bag)], skill, (won, stats) => {
+  // everyone on the moor is somebody else
+  const [friend, ...foes] = CHAMPIONS.map((c) => c.id).filter((id) => id !== picked).map((id) => ({ id, at: Math.random() })).sort((x, y) => x.at - y.at).map((x) => x.id);
+  match = createMatch(stage, [picked, friend], foes.slice(0, 2), skill, (won, stats) => {
     $("end").hidden = false;
     $("hud").hidden = true;
     $("end").classList.toggle("lost", !won);
@@ -98,6 +102,7 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) pause
 
 // where the camera stands on the champion screen: wide screens, then phones
 const VIEWS: Record<string, { far: number; high: number; look: number }[]> = {
+  zella: [{ far: 6.1, high: 1.75, look: 1.62 }, { far: 9.4, high: 1.6, look: 0.5 }],
   alina: [{ far: 6.1, high: 1.8, look: 1.74 }, { far: 8.4, high: 1.6, look: 0.7 }],
   maren: [{ far: 4.25, high: 2.05, look: 2.02 }, { far: 5.3, high: 2.05, look: 1.32 }],
   oru: [{ far: 8.65, high: 1.65, look: 1.77 }, { far: 10.5, high: 1.65, look: 0.5 }],
@@ -123,6 +128,14 @@ function frame(now: number) {
 }
 
 show(picked);
+requestAnimationFrame(frame);
+
+// the splash is up already, the people walk in while you read
+const parts = PEOPLE.map(() => 0);
+await Promise.all(PEOPLE.map(async (id, i) => {
+  await loadPerson(id, (part) => { parts[i] = part; start.textContent = `Loading ${Math.round((parts.reduce((sum, x) => sum + x, 0) / parts.length) * 100)}%`; });
+  ready.add(id);
+  if (picked === id && !match) { const art = !$("splash").hidden; show(id); showArt(art && !!champion(id).splash); }
+}));
 start.disabled = false;
 start.textContent = "Enter the moor";
-requestAnimationFrame(frame);

@@ -1,12 +1,13 @@
 import { champion } from "./champions";
+import { canSee, DIM_SIGHT } from "./combat";
 import { dist, HEARTH, laneZ } from "./map";
 import type { Team, Unit, Vec, World } from "./types";
-import { attack, canCast, cast, fireOf, heroesOf, moveTo } from "./world";
+import { attack, canCast, cast, fireOf, heroesOf, moveTo, speedOf } from "./world";
 
 export type Skill = "calm" | "fierce";
 const SKILL = {
-  calm: { think: 0.5, miss: 2.6, castChance: 0.35, brave: 0.85 },
-  fierce: { think: 0.18, miss: 0.7, castChance: 0.9, brave: 1.1 },
+  calm: { think: 0.5, miss: 2.6, castChance: 0.35, brave: 0.85, lead: 0 },
+  fierce: { think: 0.18, miss: 0.7, castChance: 0.9, brave: 1.1, lead: 0.4 },
 };
 
 export function createAi(team: Team, skill: Skill, slot = 0) {
@@ -18,7 +19,7 @@ export function createAi(team: Team, skill: Skill, slot = 0) {
   return function think(world: World) {
     if (world.time < next) return;
     next = world.time + s.think * (0.8 + world.rng() * 0.4);
-    const ours = heroesOf(world, team), theirs = heroesOf(world, team === 0 ? 1 : 0).filter((u) => !u.dead);
+    const ours = heroesOf(world, team), theirs = heroesOf(world, team === 0 ? 1 : 0).filter((u) => !u.dead && canSee(world, ours[slot], u));
     const me = ours[slot];
     if (me.dead || me.casting || me.dash) return;
     // the closest one, or a weaker one a bit further away
@@ -27,6 +28,8 @@ export function createAi(team: Team, skill: Skill, slot = 0) {
     const side = team === 0 ? 1 : -1;
     const d = foe ? dist(me.pos, foe.pos) : Infinity;
 
+    // nobody can see me, get out of here
+    if (me.hiddenUntil > world.time && foe && d < 9) { if (me.shadow) tryCast(world, me, foe); return moveTo(world, me, { x: me.pos.x - side * 6, z: me.pos.z }); }
     if (me.hp < me.maxHp * 0.27) resting = true;
     if (me.hp > me.maxHp * 0.9 && me.mana >= me.maxMana * 0.8) resting = false;
     if (resting) {
@@ -60,10 +63,12 @@ export function createAi(team: Team, skill: Skill, slot = 0) {
   };
 
   function tryCast(world: World, me: Unit, target: Unit) {
-    if (world.rng() > s.castChance) return;
-    const key = champion(me.champion!).think(world, me, target, dist(me.pos, target.pos));
+    const d = dist(me.pos, target.pos);
+    if (world.rng() > s.castChance || (me.dimUntil > world.time && d > DIM_SIGHT)) return;
+    const key = champion(me.champion!).think(world, me, target, d);
     if (!key || !canCast(world, me, key)) return;
-    const off = () => (world.rng() - 0.5) * 2 * s.miss;
-    cast(world, me, key, { x: target.pos.x + off(), z: target.pos.z + off() });
+    // aims where a walking target will be
+    const off = () => (world.rng() - 0.5) * 2 * s.miss, ahead = target.moving ? speedOf(world, target) * s.lead : 0;
+    cast(world, me, key, { x: target.pos.x + Math.cos(target.facing) * ahead + off(), z: target.pos.z + Math.sin(target.facing) * ahead + off() });
   }
 }

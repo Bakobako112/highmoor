@@ -1,6 +1,6 @@
-import { champion } from "./champions";
+import { abilityNow, champion } from "./champions";
 import { BETRAYAL_RANGE } from "./champions/alina";
-import { byId, dash, enemiesOf, gainGold, gainXp, hurt, near, R_LEVEL } from "./combat";
+import { byId, canSee, dash, DIM_SIGHT, enemiesOf, gainGold, gainXp, hurt, near, R_LEVEL } from "./combat";
 import { direction, dist, HEARTH, HEARTH_RADIUS, keepInside, laneZ, WATCHFIRE } from "./map";
 import { KEYS, type Key, type Team, type Unit, type UnitKind, type Vec, type World } from "./types";
 
@@ -24,6 +24,7 @@ function makeUnit(world: World, kind: UnitKind, team: Team, pos: Vec, stats: Par
     magicResist: 0, attackSpeed: 0, ap: 0, mana: stats.maxMana ?? 0, maxMana: 0, hpRegen: 0, manaRegen: 0, gold: 0, growth: {}, perGold: {},
     order: { type: "idle" }, nextAttack: 0, windup: null, casting: null, cooldowns: { q: 0, w: 0, e: 0, r: 0 },
     slow: { amount: 0, until: 0 }, haste: { amount: 0, until: 0 }, steadyUntil: 0, stunUntil: 0, dash: null, burn: null, starburn: null,
+    phase: null, scorch: null, gloom: null, eclipsed: null, dualUntil: 0, longUntil: 0, shadow: null, hiddenUntil: 0, revealedUntil: 0, dimUntil: 0,
     blessings: [], mark: null, frenzy: { amount: 0, until: 0 }, bewitched: { by: 0, until: 0 }, feast: { total: 0, stacks: 0, until: 0 },
     hits: 0, level: 1, xp: 0, kills: 0, deaths: 0, assists: 0, lanterns: 0, dead: false, respawnAt: 0, lastHitChampionAt: -99, hurtBy: new Map(), moving: false,
     ...stats,
@@ -44,7 +45,7 @@ export function createWorld(champions: [Side, Side], seed = 1): World {
     const side = listOf(champions[team]);
     side.forEach((id, i) => {
       const c = champion(id), spot = { x: HEARTH[team].x, z: HEARTH[team].z + (i - (side.length - 1) / 2) * 3 };
-      makeUnit(world, "champion", team, spot, { champion: id, ...c.stats, growth: c.growth, perGold: c.perGold });
+      makeUnit(world, "champion", team, spot, { champion: id, ...c.stats, phase: c.phase ?? null, growth: c.growth, perGold: c.perGold });
     });
     // a fire that two champions can reach has to last longer
     makeUnit(world, "watchfire", team, WATCHFIRE[team], { maxHp: 1100 + side.length * 1200, damage: 105, range: 9.5, attackEvery: 1.1, armor: 20, magicResist: 20, radius: 1.7, speed: 0, ranged: true });
@@ -79,21 +80,29 @@ export const unlocked = (unit: Unit, key: Key) => key !== "r" || unit.level >= R
 
 export const costOf = (unit: Unit, key: Key) => champion(unit.champion!).abilities[key].mana?.(unit.level) ?? 0;
 
+const again = (world: World, unit: Unit, key: Key) => champion(unit.champion!).abilities[key].again?.ready(world, unit) ?? false;
+
 export function canCast(world: World, unit: Unit, key: Key) {
-  return !unit.dead && world.winner === null && unlocked(unit, key) && unit.cooldowns[key] <= world.time && unit.mana >= costOf(unit, key)
-    && unit.stunUntil <= world.time && !unit.casting && !unit.dash;
+  const paid = again(world, unit, key) || (unit.cooldowns[key] <= world.time && unit.mana >= costOf(unit, key));
+  return !unit.dead && world.winner === null && unlocked(unit, key) && paid && unit.stunUntil <= world.time && !unit.casting && !unit.dash;
 }
 
 export function cast(world: World, unit: Unit, key: Key, aim: Vec): boolean {
   if (!unit.champion || !canCast(world, unit, key)) return false;
-  const ability = champion(unit.champion).abilities[key];
+  const ability = abilityNow(world, unit, key), mode = unit.phase ? (unit.dualUntil > world.time ? "both" as const : unit.phase) : undefined;
+  if (again(world, unit, key)) {
+    world.events.push({ type: "cast", unit: unit.id, key, aim: { ...aim }, mode, again: true });
+    ability.again!.fire(world, unit);
+    return true;
+  }
+  unit.hiddenUntil = 0;
   unit.mana -= costOf(unit, key);
   unit.cooldowns[key] = world.time + ability.cooldown(unit.level);
   if (dist(unit.pos, aim) > 0.1 && (ability.aim.shape === "line" || ability.aim.shape === "circle")) {
     const d = direction(unit.pos, aim, unit.facing);
     unit.facing = Math.atan2(d.z, d.x);
   }
-  world.events.push({ type: "cast", unit: unit.id, key, aim: { ...aim } });
+  world.events.push({ type: "cast", unit: unit.id, key, aim: { ...aim }, mode });
   if (ability.castTime > 0) {
     unit.casting = { key, aim: { ...aim }, at: world.time + ability.castTime };
     unit.windup = null;
@@ -160,7 +169,7 @@ function closest(unit: Unit, list: Unit[]): Unit | undefined {
 }
 
 function lanternBrain(world: World, unit: Unit) {
-  const seen = near(world, unit, unit.pos, 7.5);
+  const seen = near(world, unit, unit.pos, 7.5).filter((u) => canSee(world, unit, u));
   const target = closest(unit, seen.filter((u) => u.kind === "lantern")) ?? closest(unit, seen.filter((u) => u.kind === "watchfire")) ?? closest(unit, seen);
   if (target) { attack(world, unit, target); return; }
   const side = unit.team === 0 ? 1 : -1;
@@ -170,7 +179,7 @@ function lanternBrain(world: World, unit: Unit) {
 }
 
 function fireBrain(world: World, unit: Unit) {
-  const inRange = near(world, unit, unit.pos, unit.range);
+  const inRange = near(world, unit, unit.pos, unit.range).filter((u) => canSee(world, unit, u));
   // protects its champion first
   const bully = inRange.find((u) => u.kind === "champion" && world.time - u.lastHitChampionAt < 1.5);
   const target = bully ?? closest(unit, inRange.filter((u) => u.kind === "lantern")) ?? closest(unit, inRange);
@@ -200,13 +209,14 @@ function updateUnit(world: World, unit: Unit, dt: number) {
     unit.hp = Math.min(unit.hp, unit.maxHp);
     unit.feast = { total: 0, stacks: 0, until: 0 };
   }
-  for (const key of ["burn", "starburn"] as const) {
+  for (const key of ["burn", "starburn", "scorch"] as const) {
     const fire = unit[key];
     if (!fire) continue;
     const source = byId(world, fire.source);
     if (fire.until <= world.time || !source) unit[key] = null;
     else { unit.hp -= fire.perSecond * dt; if (unit.hp <= 0) { unit.hp = 1; hurt(world, source, unit, 50); return; } }
   }
+  if (unit.shadow && unit.shadow.until <= world.time) unit.shadow = null;
   if (unit.kind === "champion") {
     gainXp(world, unit, dt * 1.4);
     gainGold(unit, dt * 1.6);
@@ -239,7 +249,7 @@ function updateUnit(world: World, unit: Unit, dt: number) {
     if (world.time < unit.windup.at) return;
     const target = byId(world, unit.windup.target);
     unit.windup = null;
-    if (target && !target.dead && dist(unit.pos, target.pos) < unit.range + target.radius + unit.radius + 1.2) land(world, unit, target);
+    if (target && !target.dead && canSee(world, unit, target) && dist(unit.pos, target.pos) < unit.range + target.radius + unit.radius + 1.2) land(world, unit, target);
     return;
   }
 
@@ -247,13 +257,14 @@ function updateUnit(world: World, unit: Unit, dt: number) {
   if (order.type === "move") walk(world, unit, order.to, dt);
   if (order.type === "attack") {
     let target = byId(world, order.target);
-    if (!target || target.dead) { unit.order = { type: "idle" }; return; }
+    if (!target || target.dead || !canSee(world, unit, target)) { unit.order = { type: "idle" }; return; }
     if (target.kind === "champion") target = betrayed(world, unit) ?? target;
-    const reach = unit.range + target.radius + (unit.ranged ? 0 : unit.radius);
+    const reach = (unit.dimUntil > world.time ? Math.min(unit.range, DIM_SIGHT) : unit.range) + target.radius + (unit.ranged ? 0 : unit.radius);
     if (dist(unit.pos, target.pos) > reach) { if (unit.speed > 0) walk(world, unit, target.pos, dt); return; }
     face(unit, target.pos);
     if (world.time < unit.nextAttack) return;
     const every = attackTime(world, unit);
+    unit.hiddenUntil = 0;
     unit.nextAttack = world.time + every;
     unit.windup = { target: target.id, at: world.time + every * 0.22 };
     world.events.push({ type: "swing", unit: unit.id });

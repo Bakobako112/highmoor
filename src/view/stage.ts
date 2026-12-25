@@ -5,16 +5,18 @@ import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { createEffects, SHAPES } from "./effects";
 import { light, type Rig } from "./kit";
-import { buildAlina, buildMaren, loadPeople } from "./models/people";
+import { buildAlina, buildMaren, buildZella, loadMotion } from "./models/people";
 import { buildOru } from "./models/oru";
 import { HDRLoader } from "three/examples/jsm/loaders/HDRLoader.js";
 import { buildMoor } from "./moor";
 import { loadTextures } from "./surface";
 
-export const RIGS: Record<string, () => Rig> = { alina: buildAlina, maren: buildMaren, oru: buildOru };
+export const RIGS: Record<string, () => Rig> = { zella: buildZella, alina: buildAlina, maren: buildMaren, oru: buildOru };
 
-export async function createStage(canvas: HTMLCanvasElement, progress: (part: number) => void) {
-  const [sky] = await Promise.all([new HDRLoader().loadAsync("light/spruit_sunrise_1k.hdr"), loadTextures(), loadPeople(["alina", "maren"], progress)]);
+export const PEOPLE = ["zella", "alina", "maren"];
+
+export async function createStage(canvas: HTMLCanvasElement) {
+  const [sky] = await Promise.all([new HDRLoader().loadAsync("light/spruit_sunrise_1k.hdr"), loadTextures(), loadMotion()]);
   const renderer = new THREE.WebGLRenderer({ canvas, powerPreference: "high-performance" });
   const gl = renderer.getContext(), info = gl.getExtension("WEBGL_debug_renderer_info");
   const slowGpu = /swiftshader|llvmpipe|software/i.test(info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : "");
@@ -77,7 +79,17 @@ export async function createStage(canvas: HTMLCanvasElement, progress: (part: nu
   addEventListener("resize", resize);
 
   let slowFrames = 0;
+  const fog = scene.fog as THREE.FogExp2, day = { sun: moor.sun.intensity, sunColor: moor.sun.color.clone(), fog: fog.color.clone(), exposure: renderer.toneMappingExposure };
+  const dusk = new THREE.Color("#a07cff"), night = new THREE.Color("#1a1030");
   return {
+    // 0 is the usual evening, 1 is the middle of a total eclipse
+    darken(k: number) {
+      moor.sun.intensity = day.sun * (1 - k * 0.72);
+      moor.sun.color.copy(day.sunColor).lerp(dusk, k * 0.85);
+      fog.color.copy(day.fog).lerp(night, k);
+      scene.environmentIntensity = 0.5 * (1 - k * 0.5);
+      renderer.toneMappingExposure = day.exposure * (1 - k * 0.12);
+    },
     scene, camera, moor, effects, studio, aim, reach, spot, line, renderer,
     render(dt: number) {
       // drop quality if this device can't keep up

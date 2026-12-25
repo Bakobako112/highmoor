@@ -1,5 +1,5 @@
-import { champion } from "../sim/champions";
-import { R_LEVEL, xpFor } from "../sim/combat";
+import { abilityNow, champion } from "../sim/champions";
+import { canSee, R_LEVEL, xpFor } from "../sim/combat";
 import { HALF_LENGTH, HALF_WIDTH, laneZ, STONES } from "../sim/map";
 import { KEYS, type Key, type Unit, type World } from "../sim/types";
 import { costOf, fireOf, heroesOf, unlocked } from "../sim/world";
@@ -14,14 +14,15 @@ export function icon(id: string) {
 
 export function createHud(world: World, me: Unit, onCast: (key: Key) => void) {
   const c = champion(me.champion!);
-  $("slots").innerHTML = `<div class="slot passive"><button class="arch" data-k="passive" aria-label="Passive: ${c.passive.name}">${icon(`${c.id}-passive`)}</button>${c.id === "oru" ? `<div class="pips"><i></i><i></i><i></i></div>` : ""}</div>`
+  $("slots").innerHTML = `<div class="slot passive" data-slot="passive"><button class="arch" data-k="passive" aria-label="Passive: ${c.passive.name}">${icon(`${c.id}-passive`)}</button>${c.id === "oru" ? `<div class="pips"><i></i><i></i><i></i></div>` : ""}</div>`
     + KEYS.map((k) => `<div class="slot" data-slot="${k}"><button class="arch" data-k="${k}" aria-label="${k.toUpperCase()}: ${c.abilities[k].name}">${icon(`${c.id}-${k}`)}<span class="wait" hidden></span></button><kbd>${k.toUpperCase()}</kbd></div>`).join("");
+  const twoHalves = [...$("slots").querySelectorAll<HTMLElement>(".slot")].filter((el) => el.dataset.slot !== "r");
   const slots = Object.fromEntries(KEYS.map((k) => [k, $("slots").querySelector<HTMLElement>(`[data-slot=${k}]`)!])) as Record<Key, HTMLElement>;
   const pips = [...$("slots").querySelectorAll(".pips i")];
 
   const tip = $("tip");
   const showTip = (k: string) => {
-    const a = k === "passive" ? null : c.abilities[k as Key];
+    const a = k === "passive" ? null : { ...c.abilities[k as Key], name: abilityNow(world, me, k as Key).name };
     tip.innerHTML = `<h3>${a?.name ?? c.passive.name}</h3><p>${a?.text(me.level, me.ap) ?? c.passive.text}</p><small>${a ? `Ready every ${a.cooldown(me.level).toFixed(1)} seconds${a.mana ? `, costs ${costOf(me, k as Key)} mana` : ""}${k === "r" && !unlocked(me, "r") ? `. Opens at level ${R_LEVEL}` : ""}` : "Always on"}</small>`;
     tip.hidden = false;
   };
@@ -56,9 +57,12 @@ export function createHud(world: World, me: Unit, onCast: (key: Key) => void) {
       $("purse").textContent = `${Math.floor(me.gold)} gold`;
       $("power").textContent = me.ap ? `${Math.round(me.ap)} ability power` : "";
       ($("xp").firstElementChild as HTMLElement).style.width = `${me.level >= 8 ? 100 : (me.xp / xpFor(me.level)) * 100}%`;
+      if (me.phase) for (const el of twoHalves) el.dataset.half = me.dualUntil > world.time ? "both" : me.phase;
       for (const k of KEYS) {
+        const again = !me.dead && (c.abilities[k].again?.ready(world, me) ?? false);
+        slots[k].classList.toggle("again", again);
         const left = me.cooldowns[k] - world.time, wait = slots[k].querySelector<HTMLElement>(".wait")!;
-        wait.hidden = left <= 0;
+        wait.hidden = left <= 0 || again;
         if (left > 0) { wait.style.setProperty("--done", `${100 - (left / c.abilities[k].cooldown(me.level)) * 100}%`); wait.textContent = left < 1 ? left.toFixed(1) : String(Math.ceil(left)); }
         slots[k].classList.toggle("locked", !unlocked(me, k) || me.dead);
         slots[k].classList.toggle("dry", me.mana < costOf(me, k));
@@ -74,7 +78,7 @@ export function createHud(world: World, me: Unit, onCast: (key: Key) => void) {
       m.fillStyle = "#8a8296";
       for (const s of STONES) { m.beginPath(); m.arc(...at(s.x, s.z), 2.2, 0, 7); m.fill(); }
       for (const u of world.units) {
-        if (u.dead) continue;
+        if (u.dead || (u.team === 1 && !canSee(world, me, u))) continue;
         m.fillStyle = u.team === 0 ? "#62e6c8" : "#ff9447";
         m.beginPath();
         if (u.kind === "watchfire") { const [a, b] = at(u.pos.x, u.pos.z); m.moveTo(a, b - 7); m.lineTo(a + 6, b + 5); m.lineTo(a - 6, b + 5); }

@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { Vec } from "../sim/types";
-import { glow, halo, light, mat, mesh, noise, starShape } from "./kit";
-import { boulder, flame, stone } from "./surface";
+import { crescentShape, glow, halo, light, mat, mesh, noise, starShape } from "./kit";
+import { boulder, flame, stone, sunDisc } from "./surface";
 
 type Effect = { object: THREE.Object3D; age: number; life: number; update: (t: number, dt: number) => void };
 
@@ -13,6 +13,10 @@ export const SHAPES = {
   star: starShape(),
   // a flat star drawn on the ground
   sign: starShape(8, 0.62, 0).rotateX(-Math.PI / 2),
+  // lies flat, round side first
+  crescent: crescentShape(0.08).rotateX(-Math.PI / 2),
+  rays: starShape(16, 0.74, 0).rotateX(-Math.PI / 2),
+  streak: new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
   tail: new THREE.ConeGeometry(0.5, 1, 10, 1, true).translate(0, 0.5, 0),
   arc: new THREE.TorusGeometry(1, 0.05, 8, 28, Math.PI * 0.8).rotateZ(Math.PI * 0.1).rotateY(Math.PI / 2),
 };
@@ -131,6 +135,8 @@ export function createEffects(scene: THREE.Scene) {
     }
   }
 
+  // a column of light that stands on the ground, wherever the camera is
+  const column = (color: string, opacity: number) => { const h = halo(color, 1, opacity); h.center.set(0.5, 0.33); return h; };
   const DOWN = new THREE.Vector3(0.42, 1, -0.3).normalize(), UP = new THREE.Vector3(0, 1, 0);
   function falling(to: THREE.Vector3, size: number, color: string, from: number, wait: number, time: number) {
     const g = new THREE.Group(), star = plain(SHAPES.star, mat("#fff0cf", { glow: 2.4, rough: 0.3 })), tail = plain(SHAPES.tail, light(color, 0.75)), core = plain(SHAPES.tail, light("#fff3d6", 0.7));
@@ -167,9 +173,9 @@ export function createEffects(scene: THREE.Scene) {
 
   /** The good and the bad half of her wish: a shaft of light, then stars going up or thorns coming down. */
   function wish(at: THREE.Vector3, good: boolean) {
-    const color = good ? "#ffdc8f" : "#8a3df0", beam = halo(color, 1, 0.5), core = halo(good ? "#fff4d8" : "#d29bff", 1, 0.6), g = new THREE.Group().add(beam, core);
+    const color = good ? "#ffdc8f" : "#8a3df0", beam = column(color, 0.5), core = column(good ? "#fff4d8" : "#d29bff", 0.6), g = new THREE.Group().add(beam, core);
     add(g, 1.4, (t) => {
-      g.position.set(at.x, 4.5, at.z);
+      g.position.set(at.x, 0.3, at.z);
       const w = Math.sin(Math.min(1, t * 2.4) * Math.PI * 0.5) * (1 - t * 0.4);
       beam.scale.set(5.5 * w + 0.01, 19, 1);
       core.scale.set(1.9 * w + 0.01, 15, 1);
@@ -184,8 +190,97 @@ export function createEffects(scene: THREE.Scene) {
     burst({ x: at.x, z: at.z }, 2.4, color);
   }
 
+  const shine = (color: string, opacity: number) => new THREE.MeshBasicMaterial({ map: glow(), color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+
+  /** Solar Lance. */
+  function beam(from: Vec, to: Vec, width: number) {
+    const long = Math.hypot(to.x - from.x, to.z - from.z), g = new THREE.Group(), core = plain(SHAPES.streak, shine("#fff2cc", 1)), body = plain(SHAPES.streak, shine("#ffb347", 1)), floor = plain(SHAPES.streak, shine("#ff7a1f", 0.8)), up = plain(SHAPES.streak, shine("#ffd98a", 0.9));
+    up.rotation.x = Math.PI / 2;
+    floor.position.y = -1.15;
+    g.add(core, body, floor, up);
+    g.position.set((from.x + to.x) / 2, 1.35, (from.z + to.z) / 2);
+    g.rotation.y = -Math.atan2(to.z - from.z, to.x - from.x);
+    add(g, 0.5, (t) => {
+      const open = Math.min(1, t * 7), thin = 1 - Math.max(0, t - 0.25) / 0.75;
+      core.scale.set(long * 1.25 * open, 1, width * 0.9 * thin + 0.01);
+      body.scale.set(long * 1.35 * open, 1, width * 2.3 * thin + 0.01);
+      up.scale.set(long * 1.3 * open, 1, width * 1.7 * thin + 0.01);
+      floor.scale.set(long * 1.3 * open, 1, width * 4.2 * thin + 0.01);
+      for (const m of [core, body, floor, up]) m.material.opacity = thin;
+    });
+    for (let i = 0; i < 5; i++) { const k = (i + 0.7) / 5; sparks({ x: from.x + (to.x - from.x) * k, z: from.z + (to.z - from.z) * k }, 1.2, "#ffc46b", 6, 4, 0.5, 0.24); }
+  }
+
+  /** Daybreak comes down as light, Moonfall as a dark circle with the moon sinking into it. */
+  function sky(look: "solar" | "lunar", pos: Vec, radius: number, time: number) {
+    const sun = look === "solar", g = new THREE.Group(), edge = plain(SHAPES.thinRing, light(sun ? "#ffd27a" : "#a98cff", 0.9)), inner = plain(SHAPES.thinRing, light(sun ? "#fff0c0" : "#dbe6ff", 0.8));
+    const floor = plain(sun ? SHAPES.rays : SHAPES.disc, sun ? light("#ff9a35", 0.16) : new THREE.MeshBasicMaterial({ color: "#07040f", transparent: true, opacity: 0.6, depthWrite: false }));
+    inner.scale.setScalar(sun ? 0.46 : 0.8);
+    g.add(floor, edge, inner);
+    g.position.set(pos.x, sun ? 0.14 : 0.12, pos.z);
+    add(g, time + 0.8, (t) => {
+      const s = t * (time + 0.8), open = 1 - (1 - Math.min(1, s / 0.25)) ** 3, gone = 1 - Math.max(0, (s - time) / 0.8);
+      g.scale.setScalar(Math.max(0.01, radius * open));
+      g.rotation.y = t * (sun ? 1.4 : -1);
+      edge.material.opacity = inner.material.opacity = 0.9 * gone;
+      floor.material.opacity = (sun ? 0.2 : 0.62) * gone;
+    });
+    const fall = sun ? new THREE.Group().add(column("#ffb04a", 0.9), column("#fff3d0", 0.9)) : new THREE.Group().add(plain(SHAPES.crescent, mat("#dfe8ff", { glow: 1.6 })), halo("#9fb4ff", 4, 0.5));
+    add(fall, time + 0.3, (t) => {
+      const s = t * (time + 0.3), k = Math.min(1, s / time);
+      if (sun) {
+        const [wide, thin] = fall.children as THREE.Sprite[], after = Math.max(0, (s - time) / 0.3);
+        fall.position.set(pos.x, 0.3, pos.z);
+        wide.scale.set(radius * (0.6 + k ** 3 * 1.9) * (1 - after), 16, 1);
+        thin.scale.set(radius * (0.1 + k ** 4 * 0.95) * (1 - after) + 0.01, 15, 1);
+        wide.material.opacity = thin.material.opacity = 0.15 + k ** 2 * 0.8;
+      } else {
+        fall.position.set(pos.x, 0.3 + 9 * (1 - k * k), pos.z);
+        fall.rotation.set(0.5 * (1 - k), s * 6, 0.35 * (1 - k));
+        fall.scale.setScalar(radius * 0.52 * (s > time ? 1 - (s - time) / 0.3 : 1) + 0.01);
+      }
+    });
+  }
+
+  /** Both halves met on someone. */
+  function eclipse(at: THREE.Vector3, height: number, size = 3.4) {
+    const d = sunDisc(size);
+    d.material.depthTest = false;
+    add(d, 0.85, (t) => {
+      d.position.set(at.x, height + t * 0.35, at.z);
+      d.material.uniforms.uMoon.value.set(Math.max(0, 1 - t * 4.5) * 2, 0);
+      d.material.uniforms.uPower.value = Math.min(1, t * 9) * (1 - Math.max(0, t - 0.5) * 2);
+      d.scale.setScalar(size * (0.75 + 0.45 * (1 - (1 - t) ** 3)));
+    });
+    burst({ x: at.x, z: at.z }, 1.9, "#ffb457");
+    burst({ x: at.x, z: at.z }, 1.3, "#9a78ff", 0.16);
+    sparks({ x: at.x, z: at.z }, height, "#ffcf8a", 14, 6, 0.6, 0.26);
+    sparks({ x: at.x, z: at.z }, height, "#b49bff", 14, 6, 0.6, 0.26);
+  }
+
   return {
-    starfall, wish,
+    starfall, wish, beam, sky, eclipse,
+    /** The end of the ultimate: the sun and the moon let go. */
+    finale(at: THREE.Vector3, height: number) {
+      const g = new THREE.Group(), gold = column("#ffb04a", 1), violet = column("#9a6cff", 1), core = column("#ffffff", 1);
+      g.add(gold, violet, core);
+      add(g, 0.95, (t) => {
+        const w = (1 - (1 - Math.min(1, t * 6)) ** 2) * (1 - Math.max(0, t - 0.3) / 0.7);
+        g.position.set(at.x, 0.3, at.z);
+        gold.position.x = -0.7 * w; violet.position.x = 0.7 * w;
+        gold.scale.set(4.4 * w + 0.01, 21, 1); violet.scale.set(4.4 * w + 0.01, 21, 1); core.scale.set(1.6 * w + 0.01, 19, 1);
+        for (const h of [gold, violet, core]) h.material.opacity = 1 - t;
+      });
+      eclipse(at, height, 4.6);
+      burst({ x: at.x, z: at.z }, 3.4, "#ffe0a8");
+    },
+    smoke(pos: Vec, radius: number) {
+      for (let i = 0; i < 9; i++) {
+        const puff = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow(), color: i % 2 ? "#1a0d3a" : "#0a0616", transparent: true, opacity: 0.8, depthWrite: false })), a = i * 2.4, r = radius * (0.2 + noise(i, 3) * 0.5);
+        add(puff, 0.7 + noise(i, 4) * 0.4, (t) => { puff.position.set(pos.x + Math.cos(a) * r * (0.5 + t), 0.6 + noise(i, 5) + t * 1.4, pos.z + Math.sin(a) * r * (0.5 + t)); puff.scale.setScalar(radius * (0.6 + t * 0.9)); puff.material.opacity = 0.75 * (1 - t) ** 1.5; });
+      }
+      burst(pos, radius, "#8a5cff");
+    },
     fallOn(at: THREE.Vector3, height: number, time: number) { falling(at.clone().setY(height), 0.34, "#ffd07a", 13, 0, time); },
     ripple(at: THREE.Vector3, radius: number, color: string) {
       const wave = plain(SHAPES.wall, light(color, 0.5));
