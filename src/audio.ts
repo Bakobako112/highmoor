@@ -1,0 +1,69 @@
+// every sound is made here, no audio files
+let ctx: AudioContext | null = null;
+let master: GainNode | null = null;
+let muted = false;
+
+export function startAudio() {
+  if (ctx) { void ctx.resume(); return; }
+  try {
+    ctx = new AudioContext();
+    master = ctx.createGain();
+    master.gain.value = muted ? 0 : 0.32;
+    master.connect(ctx.destination);
+  } catch { ctx = null; }
+}
+export function setMuted(value: boolean) {
+  muted = value;
+  if (master && ctx) master.gain.setTargetAtTime(muted ? 0 : 0.32, ctx.currentTime, 0.05);
+}
+
+function envelope(volume: number, seconds: number, attack = 0.004) {
+  const g = ctx!.createGain(), t = ctx!.currentTime;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(volume, t + attack);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
+  g.connect(master!);
+  return g;
+}
+
+export function bell(pitch: number, volume = 0.5, seconds = 2.6) {
+  if (!ctx) return;
+  // a real bell is a stack of slightly wrong notes
+  for (const [ratio, level, length] of [[0.5, 0.5, 1], [1, 0.7, 0.8], [1.19, 0.4, 0.6], [1.5, 0.25, 0.5], [2, 0.35, 0.45], [2.74, 0.18, 0.3], [4.07, 0.08, 0.18]]) {
+    const o = ctx.createOscillator();
+    o.frequency.value = pitch * ratio * (1 + (Math.random() - 0.5) * 0.004);
+    o.connect(envelope(volume * level, seconds * length));
+    o.start();
+    o.stop(ctx.currentTime + seconds * length + 0.05);
+  }
+}
+
+export function noiseHit(frequency: number, volume: number, seconds: number, type: BiquadFilterType = "lowpass", slide = 0.3) {
+  if (!ctx) return;
+  const size = Math.ceil(ctx.sampleRate * seconds), buffer = ctx.createBuffer(1, size, ctx.sampleRate), data = buffer.getChannelData(0);
+  for (let i = 0; i < size; i++) data[i] = Math.random() * 2 - 1;
+  const source = ctx.createBufferSource(), filter = ctx.createBiquadFilter();
+  source.buffer = buffer;
+  filter.type = type;
+  filter.Q.value = 1.1;
+  filter.frequency.setValueAtTime(frequency, ctx.currentTime);
+  filter.frequency.exponentialRampToValueAtTime(Math.max(40, frequency * slide), ctx.currentTime + seconds);
+  source.connect(filter).connect(envelope(volume, seconds));
+  source.start();
+}
+
+export const sound = {
+  hit: () => noiseHit(700, 0.35, 0.12),
+  shot: () => noiseHit(2400, 0.12, 0.14, "bandpass", 0.4),
+  stone: () => { noiseHit(260, 1, 0.5); noiseHit(1400, 0.25, 0.25); },
+  fire: () => { noiseHit(900, 0.55, 0.45, "lowpass", 0.2); noiseHit(3200, 0.15, 0.3, "bandpass", 0.5); },
+  whoosh: () => noiseHit(700, 0.3, 0.3, "bandpass", 3),
+  toll: () => bell(196, 0.5, 2),
+  chime: () => bell(392, 0.28, 1.4),
+  great: () => { bell(98, 0.9, 5); bell(147, 0.4, 4); },
+  muffled: () => bell(130, 0.18, 0.5),
+  level: () => { bell(523, 0.22, 1); setTimeout(() => bell(784, 0.22, 1.4), 120); },
+  death: () => { bell(82, 0.6, 3); noiseHit(300, 0.6, 0.7); },
+  win: () => [262, 330, 392, 523].forEach((f, i) => setTimeout(() => bell(f, 0.4, 3), i * 220)),
+  lose: () => [196, 165, 131].forEach((f, i) => setTimeout(() => bell(f, 0.45, 3.5), i * 380)),
+};

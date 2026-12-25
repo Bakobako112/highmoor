@@ -1,0 +1,366 @@
+import * as THREE from "three";
+import { sound } from "./audio";
+import { createAi, type Skill } from "./sim/ai";
+import { champion } from "./sim/champions";
+import { clampTo, dist } from "./sim/map";
+import type { GameEvent, Key, Unit, Vec } from "./sim/types";
+import { attack, canCast, cast, createWorld, fireOf, heroOf, moveTo, step, stop } from "./sim/world";
+import { createHud } from "./ui/hud";
+import { SHAPES } from "./view/effects";
+import { ease, halo, light, mat, TEAM_COLOR, type Rig } from "./view/kit";
+import { buildLantern, buildWatchfire } from "./view/models/others";
+import { RIGS, type Stage } from "./view/stage";
+
+const TICK = 1 / 60;
+type Look = { unit: Unit; rig: Rig; from: Vec; to: Vec; facing: number; moving: number; swingAt: number; castAt: number; castKey: Key | null; castFor: number; diedAt: number; ring?: THREE.Mesh; bubble?: THREE.Mesh };
+export type Match = ReturnType<typeof createMatch>;
+
+export function createMatch(stage: Stage, mine: string, theirs: string, skill: Skill, onOver: (won: boolean, stats: [string, string | number][]) => void) {
+  const { scene, camera, effects } = stage;
+  const world = createWorld([mine, theirs], Math.floor(Math.random() * 1e9));
+  const me = heroOf(world, 0), foe = heroOf(world, 1);
+  const think = createAi(1, skill);
+  const looks = new Map<number, Look>(), shots = new Map<number, THREE.Object3D>(), rings = new Map<number, THREE.Group>(), fires = new Map<number, THREE.Group>();
+  const overlay = document.getElementById("overlay") as HTMLCanvasElement, pen = overlay.getContext("2d")!;
+  const canvas = stage.renderer.domElement;
+  const numbers: { at: THREE.Vector3; text: string; age: number; big: boolean; mine: boolean }[] = [];
+  let spare = 0, zoom = 1, finished = 0, taught = false, shake = 0, held = false, nextHold = 0;
+  let aiming: Key | null = null;
+  const pointer = { x: innerWidth / 2, y: innerHeight / 2 }, focus = new THREE.Vector3(me.pos.x, 0, me.pos.z), cursor: Vec = { x: 0, z: 0 };
+
+  const hud = createHud(world, me, (key) => quickCast(key));
+  const touch = matchMedia("(pointer: coarse)").matches;
+  hud.hint(touch ? "Tap the ground to move. Tap an enemy to attack. Tap an ability to use it." : "Right-click to move and attack. Hold Q, W, E or R to aim, let go to cast.");
+  hud.say(`${champion(mine).name} against ${champion(theirs).name}`, 3.5);
+
+  // looks
+
+  function lookFor(unit: Unit): Look {
+    const rig = unit.kind === "champion" ? RIGS[unit.champion!]() : unit.kind === "watchfire" ? buildWatchfire(unit.team) : buildLantern(unit.team, unit.ranged);
+    const look: Look = { unit, rig, from: { ...unit.pos }, to: { ...unit.pos }, facing: unit.facing, moving: 0, swingAt: -9, castAt: -9, castKey: null, castFor: 1, diedAt: Infinity };
+    if (unit.kind === "champion") {
+      look.ring = new THREE.Mesh(SHAPES.ring, light(TEAM_COLOR[unit.team], 0.75));
+      look.ring.scale.setScalar(unit.radius + 0.5);
+      look.bubble = new THREE.Mesh(new THREE.SphereGeometry(1, 28, 20), new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { t: { value: 0 } },
+        vertexShader: "varying vec3 n; varying vec3 e; varying float y; void main(){ vec4 p=modelViewMatrix*vec4(position,1.); n=normalize(normalMatrix*normal); e=normalize(-p.xyz); y=position.y; gl_Position=projectionMatrix*p; }",
+        fragmentShader: "uniform float t; varying vec3 n; varying vec3 e; varying float y; void main(){ float f=pow(1.-abs(dot(n,e)),2.2); float b=.12*step(.93,sin(y*16.-t*3.)); gl_FragColor=vec4(vec3(1.,.86,.6)*(f+b)*.85,1.); }",
+      }));
+      look.bubble.visible = false;
+      scene.add(look.ring, look.bubble);
+    }
+    rig.root.position.set(unit.pos.x, 0, unit.pos.z);
+    scene.add(rig.root);
+    looks.set(unit.id, look);
+    return look;
+  }
+  function drop(id: number) {
+    const look = looks.get(id);
+    if (!look) return;
+    scene.remove(look.rig.root);
+    if (look.ring) scene.remove(look.ring);
+    if (look.bubble) scene.remove(look.bubble);
+    look.rig.root.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); if (o instanceof THREE.Sprite) o.material.dispose(); });
+    looks.delete(id);
+  }
+
+  function shotLook(look: string, team: 0 | 1) {
+    const g = new THREE.Group(), color = look === "ember" ? "#ffb04a" : TEAM_COLOR[team];
+    if (look === "toll") {
+      for (let i = 0; i < 4; i++) { const arc = new THREE.Mesh(SHAPES.arc, light("#ffd890", 0.9 - i * 0.2)); arc.scale.set(1, 1.05 - i * 0.12, 1.25 - i * 0.16); arc.position.set(-i * 0.5, 0.1, 0); g.add(arc); }
+      const h = halo("#ffd890", 2.6, 0.5); h.position.y = 0.9; g.add(h);
+    } else {
+      const size = look === "bolt" ? 0.32 : look === "ember" ? 0.17 : 0.12;
+      g.add(new THREE.Mesh(new THREE.SphereGeometry(size, 10, 8), mat(color, { glow: 3 })), halo(color, size * 8, 0.8));
+      const tail = new THREE.Mesh(new THREE.ConeGeometry(size * 0.8, size * 8, 8, 1, true).rotateZ(Math.PI / 2).translate(-size * 4, 0, 0), light(color, 0.5));
+      g.add(tail);
+    }
+    return g;
+  }
+
+  // things that happened this tick
+
+  const at = (unit: Unit) => looks.get(unit.id)?.rig.root.position ?? new THREE.Vector3(unit.pos.x, 0, unit.pos.z);
+  function show(e: GameEvent) {
+    const unit = "unit" in e ? world.units.find((u) => u.id === e.unit) ?? looks.get(e.unit)?.unit : undefined;
+    const close = unit ? dist(unit.pos, me.pos) < 24 : true;
+    if (e.type === "swing" && unit) { const l = looks.get(unit.id); if (l) l.swingAt = world.time; if (unit.champion === "maren" && close) sound.shot(); }
+    if (e.type === "damage") {
+      const target = looks.get(e.target);
+      if (!target) return;
+      const p = target.rig.root.position;
+      const involved = e.source === me.id || e.target === me.id;
+      if (involved && e.amount > 0) numbers.push({ at: new THREE.Vector3(p.x + (Math.random() - 0.5) * 0.8, target.rig.height * 0.85, p.z), text: String(e.amount), age: 0, big: e.big, mine: e.target === me.id });
+      if (dist(target.unit.pos, me.pos) < 24) {
+        effects.sparks(target.unit.pos, target.rig.height * 0.5, "#ffe2b0", e.big ? 12 : 5, e.big ? 5 : 3, 0.4, 0.2);
+        if (involved) sound.hit();
+      }
+      if (e.target === me.id && e.big) shake = Math.max(shake, 0.3);
+    }
+    if (e.type === "cast" && unit) {
+      const l = looks.get(unit.id);
+      const time = champion(unit.champion!).abilities[e.key].castTime;
+      if (l) { l.castAt = world.time; l.castKey = e.key; l.castFor = Math.max(0.42, time * 1.75); }
+      if (unit === me) taught = true;
+      if (!close) return;
+      const id = `${unit.champion}-${e.key}`;
+      if (id === "oru-q") sound.toll();
+      if (id === "oru-w") sound.muffled();
+      if (id === "oru-r") { sound.great(); shake = 0.6; }
+      if (id === "maren-q" || id === "maren-e") sound.whoosh();
+      if (id === "maren-w") { sound.whoosh(); effects.burst(unit.pos, 1.6, "#8f8ad8"); }
+      if (id === "maren-r") sound.whoosh();
+    }
+    if (e.type === "land" && unit) {
+      if (unit.champion === "oru") { effects.slam(e.pos, e.radius); shake = Math.max(shake, 0.5); if (close) sound.stone(); }
+      else { effects.burst(e.pos, e.radius, "#ff9a3d"); effects.flames(e.pos, e.radius, "#ff8a30"); effects.sparks(e.pos, 0.5, "#ffc46b", 22, 7); if (close) sound.fire(); if (e.key === "r") shake = Math.max(shake, 0.25); }
+    }
+    if (e.type === "flask") effects.flask(e.from, e.to, e.time);
+    if (e.type === "lamp") effects.lamp(e.pos, e.radius, e.bursts - world.time);
+    if (e.type === "chime" && unit) { effects.chime(at(unit), 5); if (close) sound.chime(); }
+    if (e.type === "level" && unit) {
+      effects.levelUp(at(unit));
+      if (unit === me) { sound.level(); if (me.level === 3) hud.say(`${champion(mine).abilities.r.name} is ready. Press R`, 3); }
+    }
+    if (e.type === "respawn" && unit) { const l = looks.get(unit.id); if (l) { l.diedAt = Infinity; l.from = { ...unit.pos }; l.to = { ...unit.pos }; } effects.levelUp(at(unit)); }
+    if (e.type === "death") {
+      const l = looks.get(e.unit);
+      if (!l) return;
+      l.diedAt = world.time;
+      effects.sparks(l.unit.pos, 0.7, TEAM_COLOR[l.unit.team], l.unit.kind === "lantern" ? 9 : 40, l.unit.kind === "lantern" ? 3.5 : 7, 0.8);
+      if (l.unit === me) { sound.death(); hud.say(e.killer === foe.id ? `${champion(theirs).name} put you down` : "Their fire put you down"); aiming = null; }
+      if (l.unit === foe) { sound.death(); hud.say(e.killer === me.id ? `You put ${champion(theirs).name} down` : `Your fire put ${champion(theirs).name} down`); }
+    }
+    if (e.type === "wave" && world.wave === 1) hud.say("The lanterns are walking", 2.6);
+    if (e.type === "over") { finished = 0.001; shake = 1; if (e.winner === 0) sound.win(); else sound.lose(); }
+  }
+
+  // input
+
+  const ray = new THREE.Raycaster(), floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit = new THREE.Vector3();
+  function findCursor() {
+    ray.setFromCamera(new THREE.Vector2((pointer.x / innerWidth) * 2 - 1, -(pointer.y / innerHeight) * 2 + 1), camera);
+    if (ray.ray.intersectPlane(floor, hit)) { cursor.x = hit.x; cursor.z = hit.z; }
+  }
+  const project = (v: THREE.Vector3): [number, number] => { v.project(camera); return [(v.x + 1) * innerWidth / 2, (1 - v.y) * innerHeight / 2]; };
+  function under(): Unit | null {
+    let best: Unit | null = null, bestD = Infinity;
+    for (const { unit, rig } of looks.values()) {
+      if (unit.dead || unit.team === 0) continue;
+      const p = rig.root.position;
+      const [x, y] = project(new THREE.Vector3(p.x, rig.height * 0.45, p.z)), [, top] = project(new THREE.Vector3(p.x, rig.height, p.z));
+      const d = Math.hypot(pointer.x - x, pointer.y - y), size = Math.max(touch ? 34 : 24, (y - top) * 1.15);
+      if (d < size && d < bestD) { best = unit; bestD = d; }
+    }
+    return best;
+  }
+  function command(first: boolean) {
+    findCursor();
+    const target = under();
+    if (target) { attack(world, me, target); if (first) effects.click(target.pos, "#ff9447"); }
+    else { moveTo(world, me, cursor); if (first) effects.click(cursor, "#62e6c8"); }
+  }
+  const nearest = (range: number) => world.units.filter((u) => u.team === 1 && !u.dead && dist(u.pos, me.pos) < range)
+    .sort((a, b) => dist(a.pos, me.pos) - (a.kind === "champion" ? 4 : 0) - dist(b.pos, me.pos) + (b.kind === "champion" ? 4 : 0))[0];
+  function quickCast(key: Key) {
+    const target = nearest(15);
+    cast(world, me, key, target ? target.pos : { x: me.pos.x + Math.cos(me.facing) * 6, z: me.pos.z + Math.sin(me.facing) * 6 });
+  }
+
+  const off = new AbortController(), on = { signal: off.signal };
+  canvas.addEventListener("contextmenu", (e) => e.preventDefault(), on);
+  canvas.addEventListener("pointerdown", (e) => {
+    if (match.paused || finished) return;
+    pointer.x = e.clientX; pointer.y = e.clientY;
+    if (aiming && e.button === 0) { findCursor(); cast(world, me, aiming, cursor); aiming = null; return; }
+    aiming = null;
+    held = true;
+    nextHold = world.time + 0.25;
+    canvas.setPointerCapture(e.pointerId);
+    command(true);
+  }, on);
+  addEventListener("pointermove", (e) => { pointer.x = e.clientX; pointer.y = e.clientY; }, on);
+  addEventListener("pointerup", () => { held = false; }, on);
+  addEventListener("pointercancel", () => { held = false; }, on);
+  canvas.addEventListener("wheel", (e) => { e.preventDefault(); zoom = Math.min(1.35, Math.max(0.6, zoom * (1 + e.deltaY * 0.0009))); }, { ...on, passive: false });
+  const keyOf = (e: KeyboardEvent) => ({ KeyQ: "q", KeyW: "w", KeyE: "e", KeyR: "r" })[e.code] as Key | undefined;
+  addEventListener("keydown", (e) => {
+    if (match.paused || finished || e.repeat || e.ctrlKey || e.metaKey) return;
+    const key = keyOf(e);
+    if (key && canCast(world, me, key)) aiming = key;
+    if (e.code === "Escape") aiming = null;
+    if (e.code === "KeyS") stop(me);
+    if (e.code === "KeyA") { const t = nearest(14); if (t) attack(world, me, t); }
+  }, on);
+  addEventListener("keyup", (e) => { const key = keyOf(e); if (key && aiming === key) { findCursor(); cast(world, me, key, cursor); aiming = null; } }, on);
+
+  function drawAim() {
+    stage.aim.visible = aiming !== null && !me.dead;
+    if (!aiming || me.dead) return;
+    const a = champion(mine).abilities[aiming], p = at(me);
+    stage.aim.position.set(p.x, 0.16, p.z);
+    stage.reach.visible = a.range > 0;
+    stage.reach.scale.setScalar(Math.max(0.01, a.range));
+    stage.line.visible = a.aim.shape === "line";
+    stage.spot.visible = a.aim.shape !== "line";
+    if (a.aim.shape === "line") { stage.line.scale.set(a.range, 1, a.aim.width); stage.line.rotation.y = -Math.atan2(cursor.z - p.z, cursor.x - p.x); }
+    else {
+      const to = a.aim.shape === "self" ? { x: p.x, z: p.z } : clampTo({ x: p.x, z: p.z }, cursor, a.range);
+      stage.spot.position.set(to.x - p.x, 0, to.z - p.z);
+      stage.spot.scale.setScalar(a.aim.radius);
+    }
+  }
+
+  // bars and numbers
+
+  function drawOverlay(dt: number) {
+    const ratio = Math.min(devicePixelRatio, 2);
+    if (overlay.width !== Math.round(innerWidth * ratio) || overlay.height !== Math.round(innerHeight * ratio)) { overlay.width = Math.round(innerWidth * ratio); overlay.height = Math.round(innerHeight * ratio); }
+    pen.setTransform(ratio, 0, 0, ratio, 0, 0);
+    pen.clearRect(0, 0, innerWidth, innerHeight);
+    pen.textAlign = "center";
+    const v = new THREE.Vector3();
+    for (const { unit, rig } of looks.values()) {
+      if (unit.dead) continue;
+      const p = rig.root.position;
+      const [x, y] = project(v.set(p.x, rig.height + (unit.kind === "watchfire" ? 0.7 : 0.45), p.z));
+      if (x < -80 || x > innerWidth + 80 || y < -40 || y > innerHeight + 40) continue;
+      const hero = unit.kind === "champion", w = hero ? 104 : unit.kind === "watchfire" ? 120 : 34, h = hero ? 11 : unit.kind === "watchfire" ? 10 : 5;
+      const left = Math.round(x - w / 2), top = Math.round(y - h);
+      pen.fillStyle = "#1d1524e0"; pen.beginPath(); pen.roundRect(left - 2, top - 2, w + 4, h + 4, 4); pen.fill();
+      const whole = Math.max(unit.maxHp, unit.hp + unit.shield), life = (unit.hp / whole) * w;
+      pen.fillStyle = TEAM_COLOR[unit.team]; pen.fillRect(left, top, life, h);
+      if (unit.shield > 0) { pen.fillStyle = "#f3eadb"; pen.fillRect(left + life, top, (unit.shield / whole) * w, h); }
+      if (!hero) continue;
+      pen.fillStyle = "#1d1524a0";
+      for (let k = 200; k < whole; k += 200) pen.fillRect(left + (k / whole) * w, top, 1, h * 0.6);
+      pen.font = "700 15px 'Alegreya Sans', sans-serif";
+      pen.lineWidth = 3.5; pen.strokeStyle = "#1d1524"; pen.fillStyle = "#f3eadb";
+      const label = `${champion(unit.champion!).name} ${unit.level}`;
+      pen.strokeText(label, x, top - 7); pen.fillText(label, x, top - 7);
+    }
+    for (const n of numbers) {
+      n.age += dt;
+      const [x, y] = project(v.copy(n.at));
+      const rise = 1 - (1 - Math.min(1, n.age / 0.8)) ** 2;
+      pen.globalAlpha = Math.max(0, 1 - Math.max(0, n.age - 0.4) / 0.4);
+      pen.font = `700 ${n.big ? 28 : 20}px Grenze, serif`;
+      pen.lineWidth = 4; pen.strokeStyle = "#1d1524"; pen.fillStyle = n.mine ? "#ff8f7a" : n.big ? "#ffd27a" : "#f3eadb";
+      pen.strokeText(n.text, x, y - rise * 42); pen.fillText(n.text, x, y - rise * 42);
+    }
+    pen.globalAlpha = 1;
+    while (numbers.length && numbers[0].age > 0.8) numbers.shift();
+  }
+
+  function draw(dt: number, blend: number) {
+    const now = world.time;
+    for (const unit of world.units) if (!looks.has(unit.id)) lookFor(unit);
+    for (const [id, l] of looks) {
+      const { unit, rig } = l, dead = l.diedAt === Infinity ? 0 : Math.min(1, (now - l.diedAt + (finished ? finished : 0)) / (unit.kind === "lantern" ? 0.4 : 1.6));
+      if (unit.kind === "lantern" && dead >= 1) { drop(id); continue; }
+      const p = rig.root.position;
+      p.set(l.from.x + (l.to.x - l.from.x) * blend, 0, l.from.z + (l.to.z - l.from.z) * blend);
+      if (unit.dash && unit.champion === "maren") p.y = Math.sin(Math.max(0, Math.min(1, (unit.dash.until - now) / 0.4)) * Math.PI) * 1.9;
+      const turn = Math.atan2(Math.sin(unit.facing - l.facing), Math.cos(unit.facing - l.facing));
+      l.facing += turn * (1 - Math.exp(-14 * dt));
+      rig.root.rotation.y = unit.kind === "watchfire" ? 0 : -l.facing;
+      l.moving = ease(l.moving, unit.moving ? 1 : 0, 12, dt);
+      const swing = (now - l.swingAt) / (unit.attackEvery * 0.55), t = (now - l.castAt) / l.castFor;
+      rig.update(dt, { time: now + id, moving: l.moving, swing: swing < 1 ? swing : -1, cast: l.castKey && t < 1 ? { key: l.castKey, t } : null, shield: unit.shield > 0, stunned: unit.stunUntil > now, dashing: unit.dash !== null && unit.champion === "maren", dead, hp: unit.hp / unit.maxHp });
+      rig.root.visible = dead < 1 || unit.kind === "watchfire";
+      if (l.ring) { l.ring.position.set(p.x, 0.1, p.z); l.ring.visible = !unit.dead; }
+      if (l.bubble) { l.bubble.visible = unit.shield > 0; l.bubble.position.set(p.x, rig.height * 0.5, p.z); l.bubble.scale.setScalar(rig.height * 0.68); (l.bubble.material as THREE.ShaderMaterial).uniforms.t.value = now; }
+    }
+    sync(shots, world.projectiles, (s) => shotLook(s.look, s.team), (s, o) => {
+      const owner = looks.get(s.owner), high = s.look === "bolt" ? 4 : s.look === "toll" ? 0.2 : owner?.unit.kind === "champion" ? 1.6 : 0.8;
+      const target = s.target === null ? null : looks.get(s.target);
+      const far = target && owner ? Math.min(1, dist(s.pos, target.unit.pos) / Math.max(1, dist(owner.unit.pos, target.unit.pos))) : 1;
+      o.position.set(s.pos.x, target ? target.rig.height * 0.5 * (1 - far) + high * far : high, s.pos.z);
+      o.rotation.y = -Math.atan2(s.vel.z, s.vel.x);
+    });
+    sync(rings, world.rings, () => {
+      const g = new THREE.Group();
+      g.add(new THREE.Mesh(SHAPES.wall, light("#ffd890", 0.42)), new THREE.Mesh(SHAPES.ring, light("#ffe9bd", 0.7)), new THREE.Mesh(SHAPES.thinRing, light("#ffd890", 0.8)));
+      return g;
+    }, (r, g) => {
+      g.position.set(r.center.x, 0.12, r.center.z);
+      const [wall, band, thin] = g.children;
+      wall.scale.set(r.radius, 1.5 + Math.sin(now * 30) * 0.15, r.radius);
+      band.scale.setScalar(r.radius);
+      thin.scale.setScalar(Math.max(0.05, r.radius + (r.back ? 0.9 : -0.9)));
+    });
+    sync(fires, world.patches, (f) => {
+      const g = new THREE.Group();
+      const pool = new THREE.Mesh(SHAPES.disc, light("#ff7a26", 0.3)); pool.scale.setScalar(f.radius); g.add(pool);
+      for (let i = 0; i < 12; i++) { const a = i * 2.4, r = f.radius * Math.sqrt((i + 0.5) / 12) * 0.92; const c = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.95, 6, 1, true), light(i % 3 ? "#ff9a3d" : "#ffe2a0", 0.55)); c.position.set(Math.cos(a) * r, 0.4, Math.sin(a) * r); g.add(c); }
+      return g;
+    }, (f, g) => {
+      g.position.set(f.pos.x, 0.1, f.pos.z);
+      const fade = Math.min(1, (f.until - now) * 2);
+      g.children.forEach((c, i) => { if (i) c.scale.set(fade, (0.7 + Math.sin(now * 9 + i * 2) * 0.35) * fade, fade); });
+    });
+  }
+  function sync<T extends { id: number }, O extends THREE.Object3D>(have: Map<number, O>, want: T[], make: (t: T) => O, place: (t: T, o: O) => void) {
+    for (const t of want) { let o = have.get(t.id); if (!o) { o = make(t); have.set(t.id, o); scene.add(o); } place(t, o); }
+    for (const [id, o] of have) if (!want.some((t) => t.id === id)) { scene.remove(o); have.delete(id); }
+  }
+
+  const match = {
+    paused: false,
+    world, me, foe,
+    get aiming() { return aiming; },
+    frame(dt: number) {
+      if (!match.paused) {
+        spare += dt;
+        let guard = 0;
+        while (spare >= TICK && guard++ < 7) {
+          spare -= TICK;
+          for (const l of looks.values()) l.from = l.to;
+          think(world);
+          step(world, TICK);
+          for (const l of looks.values()) l.to = { ...l.unit.pos };
+          for (const e of world.events.splice(0)) show(e);
+        }
+        if (guard >= 7) spare = 0;
+        if (held && world.time > nextHold && !aiming) { nextHold = world.time + 0.12; command(false); }
+        if (finished) {
+          finished += dt;
+          if (finished > 2.6 && !match.over) {
+            match.over = true;
+            onOver(world.winner === 0, [["Minutes", (world.time / 60).toFixed(1)], ["Beat your rival", me.kills], ["Were beaten", me.deaths], ["Lanterns put out", me.lanterns], ["Level", me.level]]);
+          }
+        }
+      }
+      const live = match.paused ? 0 : dt;
+      draw(live, Math.min(1, spare / TICK));
+      if ((taught && world.time > 9) || world.time > 32) hud.hint("");
+
+      const watch = finished ? fireOf(world, world.winner === 0 ? 1 : 0).pos : me.pos;
+      focus.x = ease(focus.x, watch.x, finished ? 3 : 9, dt);
+      focus.z = ease(focus.z, watch.z, finished ? 3 : 9, dt);
+      const tall = Math.max(1, 1.15 / Math.max(0.5, innerWidth / innerHeight)), far = zoom * Math.min(1.5, tall);
+      shake = Math.max(0, shake - dt * 1.8);
+      const quake = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : shake * shake * 0.6;
+      camera.position.set(focus.x + (Math.random() - 0.5) * quake, 19.5 * far + (Math.random() - 0.5) * quake, focus.z + 14.5 * far);
+      camera.lookAt(focus.x, 0.6, focus.z - 0.4);
+      camera.updateMatrixWorld();
+      findCursor();
+      drawAim();
+      stage.moor.update(world.time, focus);
+      effects.update(live);
+      drawOverlay(live);
+      hud.update(aiming);
+    },
+    over: false,
+    end() {
+      off.abort();
+      for (const id of [...looks.keys()]) drop(id);
+      for (const group of [shots, rings, fires]) for (const o of group.values()) scene.remove(o);
+      stage.aim.visible = false;
+      pen.setTransform(1, 0, 0, 1, 0, 0);
+      pen.clearRect(0, 0, overlay.width, overlay.height);
+      effects.clear();
+    },
+  };
+  return match;
+}

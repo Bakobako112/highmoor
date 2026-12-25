@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Highmoor arena</title>
+<meta name="claude:search" content="Highmoor, an original 3D battle arena game in the browser (MOBA style). Pick a champion, a stone giant with a bell in its chest or a lamplighter with a burning pole, fight the computer with a passive and four abilities, lead walking lanterns down the road and put out the other side's watchfire. Dusk moorland with heather, standing stones and mist.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M14 3h4v4c6 1 8 6 8 12 0 5 1 6 3 8H3c2-2 3-3 3-8C6 13 8 8 14 7z' fill='%23e0a32e'/></svg>">
+</head>
+<body>
+<canvas id="view" aria-label="The moor"></canvas>
+<canvas id="overlay" aria-hidden="true"></canvas>
+<img id="splash" alt="" hidden>
+
+<section id="select" aria-label="Choose your champion">
+  <h1>Highmoor</h1>
+  <div class="who"><p id="role"></p><h2 id="name"></h2><p id="title"></p><div id="lore"></div></div>
+  <ul class="kit" id="kit"></ul>
+  <div class="bar">
+    <div id="picks" role="group" aria-label="Champions"></div>
+    <div class="go">
+      <fieldset id="skill"><legend>Opponent</legend>
+        <label><input type="radio" name="skill" value="calm" checked><span>Calm</span></label>
+        <label><input type="radio" name="skill" value="fierce"><span>Fierce</span></label>
+      </fieldset>
+      <button id="start" class="main" disabled>Lighting the lamps…</button>
+    </div>
+  </div>
+</section>
+
+<div id="hud" hidden>
+  <div class="score"><span id="ours" title="Your watchfire"><i></i></span><b id="k0">0</b><time id="clock">0:00</time><b id="k1">0</b><span id="theirs" title="Their watchfire"><i></i></span></div>
+  <p id="say" role="status"></p>
+  <p id="hint"></p>
+  <div class="deck">
+    <div class="level" id="level" aria-label="Level">1</div>
+    <div class="middle">
+      <div class="slots" id="slots"></div>
+      <div class="hp" id="hp"><i class="fill"></i><i class="shield"></i><span></span></div>
+      <div class="xp" id="xp"><i></i></div>
+    </div>
+  </div>
+  <canvas id="map" width="220" height="100" aria-hidden="true"></canvas>
+  <div class="corner"><button id="mute" aria-pressed="false">Sound on</button><button id="pause">Pause</button></div>
+  <div id="tip" role="tooltip" hidden></div>
+</div>
+
+<dialog id="menu" aria-labelledby="menu-title">
+  <h2 id="menu-title">Paused</h2>
+  <dl><dt>Right-click or tap</dt><dd>Move, or attack what you clicked</dd><dt>Q W E R</dt><dd>Hold to aim, let go to cast</dd><dt>A</dt><dd>Attack the nearest enemy</dd><dt>S</dt><dd>Stop</dd><dt>Mouse wheel</dt><dd>Zoom</dd><dt>M</dt><dd>Sound</dd></dl>
+  <p>Walk beside your lanterns and put out the other watchfire. It barely burns down unless a lantern is close to it. Your hearth heals you.</p>
+  <div class="row"><button id="resume" class="main">Keep playing</button><button id="leave">Leave match</button></div>
+</dialog>
+
+<section id="end" hidden aria-label="Result"><h2 id="end-title"></h2><p id="end-text"></p><div id="end-stats"></div><div class="row"><button id="again" class="main">Play again</button><button id="change">Change champion</button></div></section>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
