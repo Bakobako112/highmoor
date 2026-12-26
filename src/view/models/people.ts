@@ -6,6 +6,7 @@ import { buildCannon, printSprite, RAINBOW } from "../dream";
 import { buildOrb } from "../life";
 import { buildBats, buildBeast } from "./beasts";
 import { body, crescentShape, ease, halo, joint, lathe, light as shining, mat, mesh, noise, starShape, type Rig } from "../kit";
+import { buildHeel } from "../couture";
 
 type Clip = { frames: number; speed: number; height: number[]; rotation: string };
 let motion: { fps: number; bones: string[]; clips: Record<string, Clip & { q: Int16Array }> };
@@ -44,7 +45,8 @@ function prepare(root: THREE.Object3D) {
       };
     }
     if (m.name === "eyes" || m.name === "eyebrows" || m.name === "eyelashes") { o.castShadow = false; m.depthWrite = m.name === "eyes"; o.renderOrder = m.name === "eyes" ? 1 : 2; }
-    if (m.name === "eyes") { m.roughness = 0.32; m.envMapIntensity = 1.4; }
+    // the clear lens in front must not hide the iris behind it
+    if (m.name === "eyes") { m.roughness = 0.32; m.envMapIntensity = 0.9; m.alphaTest = 0.1; }
     if (m.name === "cape" || m.name.endsWith("petals") || m.name.startsWith("veil")) { o.castShadow = false; m.depthWrite = false; o.renderOrder = m.name === "cape" ? 3 : 4; }
     if (m.name === "locks" || m.name === "strands") { m.alphaToCoverage = true; m.alphaTest = 0.35; m.envMapIntensity = 0.7; }
     if (m.name === "hair") { m.alphaToCoverage = true; m.alphaTest = 0.3; m.envMapIntensity = 0.7; }
@@ -222,7 +224,7 @@ export function buildMaren(): Rig {
 const STAR = starShape(), GOLD_STAR = mat("#ffcf7a", { glow: 1.6, rough: 0.25, metal: 0.6 }), PALE_STAR = new THREE.MeshPhysicalMaterial({ color: "#e4e6ff", roughness: 0.15, metalness: 0.2, emissive: "#a9b4ff", emissiveIntensity: 0.9, iridescence: 1 });
 
 // cloth and hair drift on their own: the loose end moves the most
-function drift(model: THREE.Object3D) {
+function drift(model: THREE.Object3D, softHair = false) {
   const wind = { uTime: { value: 0 }, uTrail: { value: 0 }, uSide: { value: 0 } }, amount: Record<string, number> = { cape: 1, skirt: 0.32, lining: 0.32, locks: 0.3, panel: 0.34, veil: 0.8, "front drape": 0.16, cloak: 0.55, petticoat: 0.32, rainbow: 0.2 };
   model.traverse((o) => {
     if (!(o instanceof THREE.SkinnedMesh)) return;
@@ -237,7 +239,10 @@ function drift(model: THREE.Object3D) {
         transformed.x += end * uSide + end * .07 * sin(uTime * 1.2 + uv.y * 5. + uv.x * 3.);
         transformed.y += end * (uTrail * .22 + .03 * sin(uTime * 2.1 + uv.x * 11.));`);
     };
-    m.customProgramCacheKey = () => `drift${loose}`;
+    const soft = softHair && name.startsWith("locks");
+    // hair is lit the same from both sides
+    if (soft) { const before = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { before.call(m, s, r); s.fragmentShader = s.fragmentShader.replace("#include <normal_fragment_begin>", "vec3 normal = normalize( vNormal );\n vec3 nonPerturbedNormal = normal;"); }; }
+    m.customProgramCacheKey = () => `drift${loose}${soft}`;
     o.material = m;
   });
   return wind;
@@ -798,7 +803,7 @@ export function buildCore(size: number) {
 }
 
 export function buildLaura(): Rig {
-  const { root, inner } = body(1.5), p = person("laura"), wind = drift(p.model), orb = buildCore(0.055), light = new THREE.PointLight("#b07bff", 4, 7, 1.8), silver = mat("#c4c8d8", { metal: 1, rough: 0.18 });
+  const { root, inner } = body(1.5), p = person("laura"), wind = drift(p.model, true), orb = buildCore(0.055), light = new THREE.PointLight("#b07bff", 4, 7, 1.8), silver = mat("#c4c8d8", { metal: 1, rough: 0.18 });
   inner.add(p.model, orb.root, light);
   p.grip("Right", 0.3); p.grip("Left", 0.2);
   // her eyes have been full of light since that night
@@ -874,6 +879,88 @@ export function buildLaura(): Rig {
       const fall = smooth(0, 0.55, s.dead), hover = 0.17 + breathe * 0.035;
       inner.position.y = hover * (1 - fall) + fall * 0.14 - Math.max(0, s.dead - 0.7) * 1.2;
       inner.rotation.x = -fall * 1.5;
+    },
+  };
+}
+
+/** A ribbon of light through some points. It runs, and fades out at both ends. */
+function ribbon(points: THREE.Vector3[], color: string, thick: number) {
+  const uniforms = { uTime: { value: 0 }, uPower: { value: 1 }, uColor: { value: new THREE.Color(color) } };
+  const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 110, thick, 8), new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms,
+    vertexShader: "varying float vU; void main(){ vU = uv.x; gl_Position = projectionMatrix * modelViewMatrix * vec4(position + normal * sin(uv.x * 3.14159) * .004, 1.); }",
+    fragmentShader: "varying float vU; uniform float uTime, uPower; uniform vec3 uColor; void main(){ float ends = smoothstep(0., .16, vU) * smoothstep(1., .7, vU), run = .45 + .55 * pow(.5 + .5 * sin(vU * 11. - uTime * 2.4), 2.); gl_FragColor = vec4((uColor + vec3(.25) * run) * ends * run * uPower, 1.); }" }));
+  return Object.assign(m, { uniforms });
+}
+
+export function buildTiffany(): Rig {
+  const { root, inner } = body(1.52), p = person("tiffany"), wind = drift(p.model, true), slipper = buildHeel(0.12), lamp = new THREE.PointLight("#ffb6ee", 2, 6, 1.8);
+  // satin wants something to reflect
+  p.model.traverse((o) => { if (o instanceof THREE.Mesh && /skirt|lining|bodice|sleeves|shoulder|hip|puff|shoes|heels/.test((o.material as THREE.Material).name)) (o.material as THREE.MeshStandardMaterial).envMapIntensity = 1.7; });
+  inner.add(p.model, slipper, lamp);
+  p.grip("Right", 0.16); p.grip("Left", 0.14);
+  const curl = (turns: number, from: number, r0: number, r1: number, y0: number, y1: number) => Array.from({ length: 26 }, (_, i) => { const t = i / 25, a = from + t * turns * Math.PI * 2, r = r0 + (r1 - r0) * t; return new THREE.Vector3(Math.sin(a) * r, y0 + (y1 - y0) * t + Math.sin(t * 9) * 0.03, Math.cos(a) * r * 0.8); });
+  const show = new THREE.Group(), ribbons = [ribbon(curl(1.05, 2.4, 1.0, 0.78, 0.06, 0.32), "#ff7fd6", 0.018), ribbon(curl(0.95, 2.7, 1.08, 0.84, 0.1, 0.2), "#ffc864", 0.01), ribbon(curl(-0.6, -1.5, 0.8, 0.72, 1.5, 1.2), "#ff8fdc", 0.013), ribbon(curl(0.62, 1.25, 0.72, 0.78, 1.0, 1.55), "#ffd27a", 0.008)];
+  show.add(...ribbons);
+  const bits = Array.from({ length: 26 }, (_, i) => { const s = mesh(new THREE.OctahedronGeometry(0.008 + noise(i, 1) * 0.01, 0), shining(i % 3 ? "#ffc4ee" : "#ffe2a0", 0.95), show); s.castShadow = false; return s; });
+  inner.add(show);
+
+  let stride = Math.random(), glow = 1, away = 0;
+  const hand = new THREE.Vector3(), seat = new THREE.Vector3(0.45, 1.25, 0.2), last = new THREE.Vector3();
+  return {
+    root, height: 2.85,
+    update(dt, s) {
+      const T = s.time, run = s.moving, still = 1 - run, breathe = Math.sin(T * 1.2);
+      stride += dt * 1.24 * (0.4 + run * 0.6);
+      p.sample("idle", T * 0.65, 1);
+      p.sample("run", stride, run * 0.86);
+      // one foot in front of the other, like at the end of a runway
+      p.point("thighLeft", v(-0.06, -1, 0.17), still * 0.85); p.point("shinLeft", v(-0.05, -1, 0.02), still * 0.85);
+      p.point("thighRight", v(0.03, -1, -0.07), still * 0.7); p.point("shinRight", v(0.05, -1, -0.12), still * 0.7);
+      p.turn("footLeft", -0.06 * still, 0.14 * still); p.turn("footRight", 0.02 * still, -0.32 * still);
+      p.turn("hips", 0, 0, 0.045 * still); p.turn("spine", -0.04 * still, 0.08 * still, -0.07 * still); p.turn("chest", breathe * 0.01, 0, -0.02 * still);
+
+      const mix = (from: THREE.Vector3, k: number, x: number, y: number, z: number) => from.multiplyScalar(1 - k).add(v(x, y, z).multiplyScalar(k)).normalize();
+      let rUp = v(-0.66, -0.72, 0.08 - run * 0.3), rLow = v(-0.74, 0.1 + breathe * 0.04, 0.42 - run * 0.4), lUp = v(0.62, -0.74, 0.12 - run * 0.2), lLow = v(0.56, 0.28 + breathe * 0.04, 0.62 - run * 0.3), bright = 1, gone = 0;
+      if (s.portrait) { rUp = v(-0.86, -0.4, 0.14); rLow = v(-0.72, 0.66 + breathe * 0.03, 0.3); lUp = v(0.8, -0.56, 0.16); lLow = v(0.92, 0.24 + breathe * 0.03, 0.34); }
+      if (s.swing >= 0) { const back = smooth(0, 0.34, s.swing), go = smooth(0.36, 0.54, s.swing), k = back * (1 - smooth(0.74, 1, s.swing)); mix(rUp, k, -0.7 + go * 0.5, 0.15 - go * 0.1, -0.2 + go * 1.2); mix(rLow, k, -0.1, 0.9 - go * 0.8, -0.1 + go * 1.2); p.turn("spine", go * 0.06 * k, (-0.25 * back + 0.5 * go) * k); }
+      if (s.cast) {
+        const t = Math.min(1, s.cast.t), up = smooth(0, 0.28, t), go = smooth(0.32, 0.5, t), k = up * (1 - smooth(0.76, 1, t));
+        // the slipper leaves her hand
+        if (s.cast.key === "q") { mix(lUp, k, 0.9 - go * 0.7, 0.1, -0.3 + go * 1.2); mix(lLow, k, 0.4 - go * 0.3, 0.6 - go * 0.5, -0.4 + go * 1.4); p.turn("spine", go * 0.1 * k, (0.45 * up - 0.95 * go) * k); gone = smooth(0.3, 0.4, t); }
+        if (s.cast.key === "w") { mix(lUp, k, 0.3, -0.5, 0.75); mix(lLow, k, -0.3, 0.55, 0.7); mix(rUp, k, -0.4, -0.45, 0.7); mix(rLow, k, 0.35 + Math.sin(T * 14) * 0.12, 0.75, 0.5); }
+        // a snap of both hands, and the wardrobe opens
+        if (s.cast.key === "e") { mix(rUp, k, -0.4 - go * 0.3, 0.6 - go * 0.4, 0.5); mix(rLow, k, -0.1 - go * 0.5, 1 - go * 0.6, 0.2 + go * 0.4); mix(lUp, k, 0.4 + go * 0.3, 0.6 - go * 0.4, 0.5); mix(lLow, k, 0.1 + go * 0.5, 1 - go * 0.6, 0.2 + go * 0.4); p.turn("spine", (-0.12 * up + 0.16 * go) * k, go * 0.5 * k); }
+        // and a bow is not necessary
+        if (s.cast.key === "r") { mix(rUp, k, -0.7, 0.72, 0.1); mix(rLow, k, -0.4, 0.95, 0.05); mix(lUp, k, 0.8, 0.5, 0.1); mix(lLow, k, 0.75, 0.66, 0.1); p.turn("spine", -0.16 * k, 0.15 * k); }
+        bright += k * 1.2;
+      }
+      p.point("armRight", rUp); p.point("forearmRight", rLow); p.point("armLeft", lUp); p.point("forearmLeft", lLow);
+      if (s.stunned) p.turn("head", 0.2 + Math.sin(T * 6) * 0.08, Math.sin(T * 4) * 0.2);
+      if (s.portrait) p.face(-0.1 + Math.sin(T * 0.42) * 0.07, -0.05, 1); else p.face(0, s.cast?.key === "r" ? -0.35 : 0.02, 0.8);
+
+      wind.uTime.value = T;
+      const speed = root.position.clone().sub(last).length() / Math.max(dt, 0.001);
+      last.copy(root.position);
+      wind.uTrail.value = ease(wind.uTrail.value, s.portrait ? 0.35 : Math.min(1.3, speed / 6.5), 4, dt);
+      wind.uSide.value = ease(wind.uSide.value, s.portrait ? -0.35 + Math.sin(T * 0.7) * 0.16 : 0.08, 2, dt);
+
+      p.model.updateMatrixWorld(true);
+      M.copy(inner.matrixWorld).invert();
+      glow = ease(glow, bright, 9, dt); away = ease(away, gone, 14, dt);
+      hand.setFromMatrixPosition(p.bones.middle1Left.matrixWorld).applyMatrix4(M).add(DIR.set(0.05, 0.13 + Math.sin(T * 1.6) * 0.012, 0.03));
+      seat.lerp(hand, 1 - Math.exp(-(s.portrait ? 30 : 16) * dt));
+      const alive = 1 - s.dead;
+      slipper.position.copy(seat); slipper.rotation.set(0, s.portrait ? 2.75 + Math.sin(T * 0.6) * 0.35 : T * 1.4, 0.1); slipper.scale.setScalar(Math.max(0.001, 0.12 * (0.9 + glow * 0.12) * alive * (1 - away)));
+      lamp.position.copy(seat); lamp.intensity = (s.portrait ? 0.5 : 2.4) * glow * alive;
+      show.visible = s.portrait === true;
+      if (show.visible) {
+        ribbons.forEach((r, i) => { r.uniforms.uTime.value = T + i; r.rotation.y = Math.sin(T * 0.25 + i) * 0.25 + (i < 2 ? 0 : 0.1); });
+        bits.forEach((b, i) => { const a = i * 2.4 + T * 0.16, r = 0.55 + noise(i, 5) * 0.65; b.position.set(Math.sin(a) * r, (noise(i, 6) * 1.8 + T * 0.05 * (0.5 + noise(i, 7))) % 1.85, Math.cos(a) * r * 0.7); if (Math.abs(b.position.x) < 0.3) b.position.z = -Math.abs(b.position.z) - 0.2; b.rotation.set(T + i, T * 0.7, 0); });
+      }
+      const fall = smooth(0, 0.5, s.dead);
+      inner.rotation.x = -fall * 1.45;
+      inner.position.y = fall * 0.16 - Math.max(0, s.dead - 0.7) * 1.2;
     },
   };
 }

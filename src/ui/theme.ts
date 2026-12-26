@@ -1,6 +1,7 @@
 // every champion paints the whole screen in their own colours
 type Theme = { hot: string; two: string; deep: string; face: [number, number] };
 export const THEMES: Record<string, Theme> = {
+  tiffany: { hot: "#f0a8ff", two: "#f5cf78", deep: "#2a1150", face: [0.515, 0.13] },
   laura: { hot: "#7fdcff", two: "#c08bff", deep: "#1b2145", face: [0.492, 0.188] },
   mimi: { hot: "#ff86c8", two: "#8fd8ff", deep: "#2b1650", face: [0.685, 0.23] },
   wanderer: { hot: "#b4ec5e", two: "#ffe08a", deep: "#0f2f22", face: [0.605, 0.19] },

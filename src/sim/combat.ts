@@ -1,3 +1,4 @@
+import { GOWN, VANITY } from "./champions/tiffany";
 import { CROWN, CUP, FOX, has, HOOK, KIND, MAUL, MIRROR, NETTLE, RIBBON, SICKLE, STONE, THIRD, THORNS } from "./items";
 import { dist } from "./map";
 import { type Blessing, type DamageKind, type Growth, HARM, type Projectile, type Unit, type Vec, type Via, type World } from "./types";
@@ -58,20 +59,27 @@ function helped(world: World, unit: Unit, from: Unit) {
   if (has(from, "ribbon")) for (const u of [unit, from]) if (u.haste.until <= world.time || u.haste.amount <= RIBBON.speed) u.haste = { amount: RIBBON.speed, until: world.time + RIBBON.seconds };
 }
 
-export function shield(world: World, unit: Unit, amount: number, seconds: number, from = unit) {
-  unit.shield = (unit.shieldUntil > world.time ? unit.shield : 0) + amount * power(world, from);
+// Tiffany gets more out of everything nice
+const taken = (unit: Unit) => (unit.champion === "tiffany" ? 1 + VANITY : 1);
+
+function cover(world: World, unit: Unit, amount: number, seconds: number) {
+  unit.shield = (unit.shieldUntil > world.time ? unit.shield : 0) + amount;
   unit.shieldUntil = Math.max(unit.shieldUntil, world.time + seconds);
+}
+
+export function shield(world: World, unit: Unit, amount: number, seconds: number, from = unit) {
+  cover(world, unit, amount * power(world, from) * taken(unit), seconds);
   if (from !== unit) helped(world, unit, from);
 }
 
 export function heal(world: World, unit: Unit, amount: number, spare?: { seconds: number }, from = unit) {
   if (unit.dead) return;
-  amount *= power(world, from) * (unit.nettleUntil > world.time ? 1 - NETTLE.less : 1);
+  amount *= power(world, from) * taken(unit) * (unit.nettleUntil > world.time ? 1 - NETTLE.less : 1);
   const used = Math.min(amount, unit.maxHp - unit.hp);
   if (from !== unit && used > 0) helped(world, unit, from);
   unit.hp += used;
   world.events.push({ type: "heal", target: unit.id, amount: Math.round(amount) });
-  if (spare && amount > used) shield(world, unit, amount - used, spare.seconds);
+  if (spare && amount > used) cover(world, unit, amount - used, spare.seconds);
 }
 
 export function bless(world: World, unit: Unit, b: Omit<Blessing, "until" | "ready"> & { seconds: number }) {
@@ -88,7 +96,7 @@ export function dash(world: World, unit: Unit, to: Vec, speed: number) {
 }
 
 // what a spell looks like on its way back, if it wasn't something that flies
-const ECHO: Record<string, Projectile["look"]> = { alina: "star", zella: "crescent", jessie: "werewolf", wanderer: "miracle", maren: "ember", oru: "toll", mimi: "paw", laura: "lance" };
+const ECHO: Record<string, Projectile["look"]> = { alina: "star", zella: "crescent", jessie: "werewolf", wanderer: "miracle", maren: "ember", oru: "toll", mimi: "paw", laura: "lance", tiffany: "heel" };
 const ECHO_PART = 0.7;
 
 /** Rainbow Ruff: true if this spell did nothing, because the target's shield took it. */
@@ -112,7 +120,8 @@ function sendBack(world: World, unit: Unit) {
   if (!aside || !caster) return;
   const { before } = aside, now = world.time, left = (until: number) => (until - now) * ECHO_PART;
   const slowed = unit.slow !== before.slow ? { ...unit.slow } : null, stunned = unit.stunUntil > before.stunUntil ? left(unit.stunUntil) : 0, flying = unit.airUntil > before.airUntil, stuck = unit.rootUntil > before.rootUntil ? left(unit.rootUntil) : 0, dim = unit.dimUntil > before.dimUntil ? left(unit.dimUntil) : 0;
-  const fires = (["burn", "starburn", "scorch", "dragonfire"] as const).flatMap((key) => { const f = unit[key]; return f && f !== before[key] ? [{ key, perSecond: f.perSecond * ECHO_PART, seconds: f.until - now }] : []; });
+  const fires = (["burn", "starburn", "scorch", "dragonfire", "crimson"] as const).flatMap((key) => { const f = unit[key]; return f && f !== before[key] ? [{ key, perSecond: f.perSecond * ECHO_PART, seconds: f.until - now }] : []; });
+  const worn = (["sheer", "drag"] as const).flatMap((key) => { const f = unit[key]; return f && f !== before[key] ? [{ key, amount: f.amount * ECHO_PART, seconds: f.until - now }] : []; });
   Object.assign(unit, before);
   if (unit.dead || caster.dead) return;
   world.projectiles.push({
@@ -125,6 +134,7 @@ function sendBack(world: World, unit: Unit) {
       if (stuck) root(w, u, stuck);
       if (dim) u.dimUntil = w.time + dim;
       if (aside.bewitch) u.bewitched = { by: unit.id, until: w.time + aside.bewitch * ECHO_PART };
+      for (const f of worn) u[f.key] = { amount: f.amount, until: w.time + f.seconds };
       for (const f of fires) u[f.key] = { source: unit.id, perSecond: f.perSecond, until: w.time + f.seconds };
     },
   });
@@ -132,7 +142,10 @@ function sendBack(world: World, unit: Unit) {
 
 export function settle(world: World) { for (const u of world.turned.splice(0)) sendBack(world, u); }
 
-export const resist = (target: Unit, kind: DamageKind) => (kind === "true" ? 1 : 100 / (100 + (kind === "magic" ? target.magicResist : target.armor)));
+export const resist = (target: Unit, kind: DamageKind) => (kind === "true" ? 1 : 100 / (100 + (kind === "magic" ? target.magicResist * (1 - (target.sheer?.amount ?? 0)) : target.armor)));
+
+/** How much of any damage still gets through, for those who are hard to hurt right now. */
+export const softer = (world: World, target: Unit) => (target.motion.calmUntil > world.time ? 1 - target.motion.less : 1) * (target.gown.until > world.time ? 1 - GOWN.less : 1);
 
 export function hurt(world: World, source: Unit, target: Unit, amount: number, big = false, kind: DamageKind = "physical", via: Via = "extra") {
   if (target.dead || world.winner !== null) return;
@@ -147,7 +160,7 @@ export function hurt(world: World, source: Unit, target: Unit, amount: number, b
   }
   let left = amount * (kind === "physical" && via === "attack" && has(source, "maul") ? 100 / (100 + target.armor * (1 - MAUL)) : resist(target, kind));
   if (duel && has(source, "sickle") && target.hp < target.maxHp * SICKLE.below) left *= 1 + SICKLE.more;
-  if (target.motion.calmUntil > world.time && kind !== "true") left *= 1 - target.motion.less;
+  left *= softer(world, target);
   target.hurtAt = world.time;
   if (target.kind === "watchfire") {
     // the fire is hard to put out without lanterns next to it
@@ -164,6 +177,12 @@ export function hurt(world: World, source: Unit, target: Unit, amount: number, b
     const soaked = Math.min(target.shield, left);
     target.shield -= soaked;
     left -= soaked;
+  }
+  if (left >= target.hp && target.champion === "tiffany" && target.gown.ready <= world.time) {
+    // not in this dress
+    target.gown = { until: world.time + GOWN.seconds, ready: world.time + GOWN.wait };
+    left = Math.min(left * (1 - GOWN.less), target.hp - 1);
+    world.events.push({ type: "gown", unit: target.id, seconds: GOWN.seconds });
   }
   const { fragments } = target;
   if (left >= target.hp && fragments.count >= 3 && fragments.ready <= world.time) {
@@ -211,7 +230,8 @@ function die(world: World, unit: Unit, killer: Unit) {
   unit.dead = true;
   unit.diedAt = world.time;
   unit.garden.until = 0;
-  unit.casting = unit.windup = unit.dash = unit.burn = unit.starburn = unit.mark = unit.scorch = unit.gloom = unit.eclipsed = unit.shadow = unit.dragonfire = unit.haunted = unit.guard = unit.foxfire = unit.vulnerable = null;
+  unit.casting = unit.windup = unit.dash = unit.burn = unit.starburn = unit.mark = unit.scorch = unit.gloom = unit.eclipsed = unit.shadow = unit.dragonfire = unit.haunted = unit.guard = unit.foxfire = unit.vulnerable = unit.sheer = unit.drag = unit.crimson = null;
+  unit.gown.until = unit.rhythm = 0;
   unit.ruffUntil = unit.dreamUntil = unit.overdrive.until = 0;
   unit.paws = { target: 0, count: 0 };
   unit.ap -= unit.motion.ap;

@@ -4,7 +4,7 @@ import { DRAGON_SPEED, GUARD_MANA } from "./champions/jessie";
 import { PET, petBite } from "./champions/mimi";
 import { feelMotion } from "./champions/laura";
 import { FLOWER_REACH, GARDEN_SPEED } from "./champions/wanderer";
-import { byId, canSee, dash, DIM_SIGHT, enemiesOf, gainGold, gainXp, hurt, near, R_LEVEL, settle, stun, wasTurned } from "./combat";
+import { byId, canSee, dash, DIM_SIGHT, enemiesOf, gainGold, gainXp, hurt, near, R_LEVEL, settle, softer, stun, wasTurned } from "./combat";
 import { BELL, FOG, has, START_GOLD } from "./items";
 import { direction, dist, HEARTH, HEARTH_RADIUS, keepInside, laneZ, WATCHFIRE } from "./map";
 import { atHome } from "./shop";
@@ -33,7 +33,7 @@ function makeUnit(world: World, kind: UnitKind, team: Team, pos: Vec, stats: Par
     slow: { amount: 0, until: 0 }, haste: { amount: 0, until: 0 }, steadyUntil: 0, stunUntil: 0, dash: null, burn: null, starburn: null,
     phase: null, scorch: null, gloom: null, eclipsed: null, dualUntil: 0, longUntil: 0, shadow: null, hiddenUntil: 0, revealedUntil: 0, dimUntil: 0,
     dragonfire: null, haunted: null, biteReady: 0, guard: null, dragonUntil: 0,
-    fragments: { count: 0, restore: 0, ready: 0 }, garden: { power: 0, until: 0 }, diedAt: -99, paws: { target: 0, count: 0 }, overdrive: { amount: 0, until: 0 }, ruffUntil: 0, dreamUntil: 0, vulnerable: null, petStun: 0, aside: null, rootUntil: 0, airUntil: 0, motion: { ap: 0, powerUntil: 0, less: 0, calmUntil: 0, ready: new Map(), seen: new Map() },
+    fragments: { count: 0, restore: 0, ready: 0 }, garden: { power: 0, until: 0 }, diedAt: -99, paws: { target: 0, count: 0 }, overdrive: { amount: 0, until: 0 }, ruffUntil: 0, dreamUntil: 0, vulnerable: null, petStun: 0, aside: null, rootUntil: 0, airUntil: 0, gown: { until: 0, ready: 0 }, rhythm: 0, sheer: null, drag: null, crimson: null, motion: { ap: 0, powerUntil: 0, less: 0, calmUntil: 0, ready: new Map(), seen: new Map() },
     blessings: [], mark: null, frenzy: { amount: 0, until: 0 }, bewitched: { by: 0, until: 0 }, feast: { total: 0, stacks: 0, until: 0 },
     hits: 0, level: 1, xp: 0, kills: 0, deaths: 0, assists: 0, lanterns: 0, dead: false, respawnAt: 0, lastHitChampionAt: -99, hurtBy: new Map(), helpedBy: new Map(), support: false, moving: false,
     ...stats,
@@ -54,7 +54,7 @@ export function createWorld(champions: [Side, Side], seed = 1): World {
     const side = listOf(champions[team]);
     side.forEach((id, i) => {
       const c = champion(id), spot = { x: HEARTH[team].x, z: HEARTH[team].z + (i - (side.length - 1) / 2) * 3 };
-      makeUnit(world, "champion", team, spot, { champion: id, ...c.stats, phase: c.phase ?? null, support: c.care !== undefined, growth: c.growth, gold: START_GOLD, earned: START_GOLD });
+      makeUnit(world, "champion", team, spot, { champion: id, ...c.stats, phase: c.phase ?? null, support: c.care !== undefined && !c.carry, growth: c.growth, gold: START_GOLD, earned: START_GOLD });
     });
     // a fire that two champions can reach has to last longer
     makeUnit(world, "watchfire", team, WATCHFIRE[team], { maxHp: 1100 + side.length * 1000, damage: 105, range: 9.5, attackEvery: 1.1, armor: 20, magicResist: 20, radius: 1.7, speed: 0, ranged: true });
@@ -211,7 +211,7 @@ export function speedOf(world: World, unit: Unit) {
 
 export function attackTime(world: World, unit: Unit) {
   const rung = world.units.some((u) => u.kind === "champion" && u.team !== unit.team && !u.dead && has(u, "bell") && dist(u.pos, unit.pos) <= BELL.range);
-  return unit.attackEvery / (1 + unit.attackSpeed + (unit.frenzy.until > world.time ? unit.frenzy.amount : 0) + (unit.overdrive.until > world.time ? unit.overdrive.amount : 0)) / (rung ? 1 - BELL.slower : 1);
+  return unit.attackEvery / (1 + unit.attackSpeed + (unit.frenzy.until > world.time ? unit.frenzy.amount : 0) + (unit.overdrive.until > world.time ? unit.overdrive.amount : 0)) / (rung ? 1 - BELL.slower : 1) / (1 - (unit.drag?.amount ?? 0));
 }
 
 /** Who a bewitched champion hits instead: the closest friend, if one is near. */
@@ -240,14 +240,16 @@ function updateUnit(world: World, unit: Unit, dt: number) {
     unit.hp = Math.min(unit.hp, unit.maxHp);
     unit.feast = { total: 0, stacks: 0, until: 0 };
   }
-  for (const key of ["burn", "starburn", "scorch", "dragonfire", "foxfire"] as const) {
+  for (const key of ["burn", "starburn", "scorch", "dragonfire", "foxfire", "crimson"] as const) {
     const fire = unit[key];
     if (!fire) continue;
     const source = byId(world, fire.source);
     if (fire.until <= world.time || !source) unit[key] = null;
-    else { unit.hurtAt = world.time; unit.hp -= fire.perSecond * dt; if (unit.hp <= 0) { unit.hp = 1; hurt(world, source, unit, 50); return; } }
+    else { unit.hurtAt = world.time; unit.hp -= fire.perSecond * softer(world, unit) * dt; if (unit.hp <= 0) { unit.hp = 1; hurt(world, source, unit, 50); return; } }
   }
   if (unit.shadow && unit.shadow.until <= world.time) unit.shadow = null;
+  if (unit.sheer && unit.sheer.until <= world.time) unit.sheer = null;
+  if (unit.drag && unit.drag.until <= world.time) unit.drag = null;
   if (unit.kind === "champion") {
     gainXp(world, unit, dt * 1.4);
     gainGold(unit, dt * 1.6);
@@ -354,6 +356,12 @@ function updateProjectiles(world: World, dt: number) {
       const speed = p.speed ?? (p.look === "bolt" ? 17 : 21);
       p.vel = { x: d.x * speed, z: d.z * speed };
     }
+    const thrower = p.back ? byId(world, p.owner) : null;
+    if (p.back) {
+      if (!thrower || thrower.dead) { p.left = 0; continue; }
+      const d = direction(p.pos, thrower.pos);
+      p.vel = { x: d.x * p.speed!, z: d.z * p.speed! };
+    }
     const move = Math.hypot(p.vel.x, p.vel.z) * dt;
     p.pos.x += p.vel.x * dt;
     p.pos.z += p.vel.z * dt;
@@ -375,6 +383,8 @@ function updateProjectiles(world: World, dt: number) {
       continue;
     }
     for (const u of near(world, p, p.pos, p.radius)) if (!p.hit.has(u.id)) { p.hit.add(u.id); p.onHit(world, u); }
+    if (thrower && dist(p.pos, thrower.pos) < thrower.radius + move) p.left = 0;
+    else if (p.returns && !p.back && p.left <= 0) { p.back = true; p.left = 90; p.hit.clear(); }
   }
   world.striking = null;
   for (const p of world.projectiles) if (p.left <= 0) p.onEnd?.(world);
@@ -404,7 +414,7 @@ function updatePatches(world: World, dt: number) {
     for (const u of near(world, p, p.pos, p.radius)) {
       if (u.kind === "watchfire") continue;
       u.hurtAt = world.time;
-      u.hp -= p.perSecond * dt;
+      u.hp -= p.perSecond * softer(world, u) * dt;
       if (u.hp <= 0) { u.hp = 1; hurt(world, owner, u, 50); }
     }
   }

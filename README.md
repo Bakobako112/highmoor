@@ -4,6 +4,7 @@ A 3D arena game for the browser. Two watchfires stand on a moor at dusk. Lead yo
 
 ## Champions
 
+- **Tiffany, The Empress of Elegance.** Burst mage. Throws crystal heels, opens storms of clothes, and ends every fight with a fashion show.
 - **Laura, The Motion Mage.** Tank mage. Steals motion, gives it away again, and throws everyone around her into the air.
 - **Mimi, The Dreamy Gunner.** Marksman. Fires giant kitten paws, turns spells around with a rainbow shield, and dreams up six cats and dogs.
 - **Lucia, The Little Wanderer.** Support. A child who heals, grows gardens, and brings fallen friends back.
@@ -13,7 +14,7 @@ A 3D arena game for the browser. Two watchfires stand on a moor at dusk. Lead yo
 - **Maren, The Lamplighter.** Marksman. Sets things on fire and vaults away.
 - **Oru, The Last Bell.** Tank. A stone giant with a cracked bell in its chest.
 
-The world, the champions, the icons and the sounds are original. Laura, Mimi, Lucia, Jessie, Zella, Alina and Maren are built from free, public domain human data (see Credits), and dressed by our own code.
+The world, the champions, the icons and the sounds are original. Tiffany, Laura, Mimi, Lucia, Jessie, Zella, Alina and Maren are built from free, public domain human data (see Credits), and dressed by our own code.
 
 ```bash
 npm install
@@ -64,7 +65,7 @@ Only use art you made or have permission to use.
 
 ## Credits
 
-- Laura, Mimi, Lucia, Jessie, Zella and Alina: characters, abilities, splash art and icons by Sergi Avlokhashvili
+- Tiffany, Laura, Mimi, Lucia, Jessie, Zella and Alina: characters, abilities, splash art and icons by Sergi Avlokhashvili
 - Human body, face shapes, skeleton, skin, eyes and hair: [MakeHuman](https://github.com/makehumancommunity/makehuman) (CC0)
 - Human movement: [CMU motion capture](http://mocap.cs.cmu.edu), converted by B. Hahne (free to use)
 - Sky and light: Spruit Sunrise from [Poly Haven](https://polyhaven.com) (CC0)

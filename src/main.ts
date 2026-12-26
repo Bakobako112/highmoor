@@ -103,7 +103,7 @@ function show(id: string) {
   if (!models.has(id)) { const rig = RIGS[id](); rig.root.position.set(0, 0, -1.5); rig.root.rotation.y = -Math.PI / 2 - 0.12; models.set(id, rig); }
   for (const [key, rig] of models) if (key === id) stage.scene.add(rig.root); else stage.scene.remove(rig.root);
 }
-const VOICES: Record<string, () => void> = { oru: sound.toll, maren: sound.fire, zella: sound.eclipse, jessie: sound.howl, wanderer: sound.miracle, mimi: sound.ruff, laura: sound.momentum, alina: sound.wish };
+const VOICES: Record<string, () => void> = { oru: sound.toll, maren: sound.fire, zella: sound.eclipse, jessie: sound.howl, wanderer: sound.miracle, mimi: sound.ruff, laura: sound.momentum, tiffany: sound.entrance, alina: sound.wish };
 $("picks").innerHTML = CHAMPIONS.map((c) => `<button data-id="${c.id}"><img src="${card(c.id)}" alt=""><span>${c.name}</span></button>`).join("");
 $("picks").addEventListener("click", (e) => { const id = (e.target as HTMLElement).closest("button")?.dataset.id; if (id) { startAudio(); show(id); VOICES[id]?.(); } });
 show(picked);
@@ -168,6 +168,7 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) pause
 
 // where the camera stands on the champion screen: wide screens, then phones
 const VIEWS: Record<string, { far: number; high: number; look: number }[]> = {
+  tiffany: [{ far: 6.0, high: 1.75, look: 1.5 }, { far: 9.2, high: 1.6, look: 0.55 }],
   laura: [{ far: 5.7, high: 1.75, look: 1.62 }, { far: 8.8, high: 1.6, look: 0.6 }],
   mimi: [{ far: 5.0, high: 1.5, look: 1.2 }, { far: 7.8, high: 1.4, look: 0.42 }],
   wanderer: [{ far: 4.0, high: 1.25, look: 0.94 }, { far: 6.2, high: 1.2, look: 0.32 }],

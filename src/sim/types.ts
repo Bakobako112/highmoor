@@ -37,7 +37,7 @@ export type Growth = Partial<Record<"maxHp" | "damage" | "armor" | "magicResist"
 /** A spell that hit a rainbow shield, and how things were just before it. */
 export type Aside = { at: number; from: number; amount: number; kind: DamageKind; look: Projectile["look"]; bewitch: number; before: Pick<Unit, (typeof HARM)[number]> };
 // everything a spell can leave on somebody
-export const HARM = ["slow", "stunUntil", "rootUntil", "airUntil", "dash", "casting", "windup", "order", "burn", "starburn", "scorch", "gloom", "dragonfire", "foxfire", "haunted", "mark", "eclipsed", "dimUntil", "hiddenUntil", "revealedUntil"] as const;
+export const HARM = ["slow", "stunUntil", "rootUntil", "airUntil", "dash", "casting", "windup", "order", "burn", "starburn", "scorch", "gloom", "dragonfire", "foxfire", "crimson", "sheer", "drag", "haunted", "mark", "eclipsed", "dimUntil", "hiddenUntil", "revealedUntil"] as const;
 
 export type Unit = {
   id: number;
@@ -136,6 +136,13 @@ export type Unit = {
   airUntil: number;
   // Laura: what the motion around her gives her, and what everyone on her side was doing a moment ago
   motion: { ap: number; powerUntil: number; less: number; calmUntil: number; ready: Map<string, number>; seen: Map<number, { haste: Unit["haste"]; slow: Unit["slow"]; quick: boolean }> };
+  // Tiffany: when her gown wakes up and how long it stays awake, and how many spells since the last big storm
+  gown: { until: number; ready: number };
+  rhythm: number;
+  // what her dresses leave on people: less magic resist, slower attacks, fire
+  sheer: { amount: number; until: number } | null;
+  drag: { amount: number; until: number } | null;
+  crimson: Burn | null;
   // the spell that is being turned around right now
   aside: Aside | null;
   mark: { by: number; cast: number; until: number } | null;
@@ -165,7 +172,7 @@ export type Unit = {
 
 export type Projectile = {
   id: number;
-  look: "ember" | "spark" | "toll" | "bolt" | "star" | "crescent" | "sun" | "moon" | "werewolf" | "beast" | "spirit" | "miracle" | "petal" | "paw" | "pawshot" | "lance" | "ringlet";
+  look: "ember" | "spark" | "toll" | "bolt" | "star" | "crescent" | "sun" | "moon" | "werewolf" | "beast" | "spirit" | "miracle" | "petal" | "paw" | "pawshot" | "lance" | "ringlet" | "heel" | "pin";
   team: Team;
   owner: number;
   pos: Vec;
@@ -174,11 +181,14 @@ export type Projectile = {
   left: number;
   // set = follows this unit, null = flies straight
   target: number | null;
-  // only for those that follow
+  // only for those that follow, or come back
   speed?: number;
   hit: Set<number>;
   // stops at the first enemy
   single?: boolean;
+  // comes back to whoever threw it, and hits everyone again
+  returns?: boolean;
+  back?: boolean;
   // flies past everything but champions
   heroes?: boolean;
   // a spell on its way back
@@ -259,6 +269,12 @@ export type GameEvent =
   | { type: "zero"; pos: Vec; radius: number; seconds: number; after: number }
   | { type: "rooted"; unit: number }
   | { type: "catastrophe"; unit: number; radius: number; delay: number }
+  | { type: "gown"; unit: number; seconds: number }
+  | { type: "rhythm"; unit: number }
+  | { type: "powder"; unit: number; target: number }
+  | { type: "storm"; pos: Vec; radius: number; seconds: number; grand: boolean }
+  | { type: "venue"; pos: Vec; radius: number; seconds: number }
+  | { type: "dress"; look: number; pos: Vec; target: number; time: number }
   | { type: "bought" | "sold"; unit: number; item: string }
   | { type: "blocked"; unit: number }
   | { type: "braced"; unit: number }

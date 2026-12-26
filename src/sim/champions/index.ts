@@ -5,6 +5,7 @@ import { maren } from "./maren";
 import { mimi } from "./mimi";
 import { jessie } from "./jessie";
 import { oru } from "./oru";
+import { tiffany } from "./tiffany";
 import { wanderer } from "./wanderer";
 import { zella } from "./zella";
 
@@ -44,10 +45,12 @@ export type Champion = {
   // what the computer casts on this target right now, if anything
   think: (world: World, unit: Unit, target: Unit, distance: number) => Key | null;
   // supports: what a friend needs right now, and where. they also stay close to that friend
+  // has care, but goes her own way and earns her own gold
+  carry?: boolean;
   care?: (world: World, unit: Unit) => { key: Key; aim: Vec } | null;
 };
 
-export const CHAMPIONS: Champion[] = [laura, mimi, wanderer, jessie, zella, alina, maren, oru];
+export const CHAMPIONS: Champion[] = [tiffany, laura, mimi, wanderer, jessie, zella, alina, maren, oru];
 export const champion = (id: string) => CHAMPIONS.find((c) => c.id === id)!;
 
 /** Attack damage from items only. */

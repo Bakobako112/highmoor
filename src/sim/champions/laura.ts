@@ -54,8 +54,8 @@ export const laura: Champion = {
     "When the valley fell, the academy fell with it. She caught it. Every stone, every pane of glass and forty students hung in the air for a whole night while they climbed down.",
     "She has been holding all that motion ever since. It has to go somewhere.",
   ],
-  stats: { maxHp: 640, damage: 54, range: far(500), attackEvery: 1.5, speed: 6.1, armor: 25, magicResist: 30, hpRegen: 5.5, maxMana: 460, manaRegen: 9, radius: 0.75, ranged: true },
-  growth: { maxHp: 85, maxMana: 46, hpRegen: 0.7, manaRegen: 0.9, damage: 3, attackSpeed: 0.02, armor: 3.8, magicResist: 1.4, ap: 1 },
+  stats: { maxHp: 600, damage: 54, range: far(500), attackEvery: 1.5, speed: 6.1, armor: 25, magicResist: 30, hpRegen: 5.5, maxMana: 460, manaRegen: 9, radius: 0.75, ranged: true },
+  growth: { maxHp: 75, maxMana: 46, hpRegen: 0.7, manaRegen: 0.9, damage: 3, attackSpeed: 0.02, armor: 3.5, magicResist: 1.3, ap: 1 },
   passive: { name: "Law of Motion", text: "When she or a friend near her speeds up, she gets ability power for 4 seconds. When one of them is slowed, she takes less damage for 4 seconds. Healing a friend heals her too." },
   abilities: {
     q: {

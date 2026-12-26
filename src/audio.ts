@@ -66,6 +66,15 @@ export function slide(from: number, to: number, volume: number, seconds: number,
 }
 
 export const sound = {
+  entrance: () => { [523, 659, 784, 1047, 1319].forEach((f, i) => setTimeout(() => bell(f, 0.12, 1.6), i * 75)); noiseHit(5200, 0.1, 0.5, "bandpass", 2); },
+  heel: () => { bell(2093, 0.12, 0.9); bell(3136, 0.06, 0.7); noiseHit(1700, 0.3, 0.4, "bandpass", 2.4); },
+  powder: () => { noiseHit(2600, 0.22, 0.3, "bandpass", 0.5); [1175, 1568, 1976].forEach((f, i) => setTimeout(() => bell(f, 0.09, 1), 60 + i * 70)); },
+  storm: () => { noiseHit(620, 0.7, 1.1, "bandpass", 3); noiseHit(1900, 0.3, 0.7, "bandpass", 0.4); slide(180, 520, 0.12, 0.5, "triangle"); },
+  rhythm: () => { bell(1319, 0.08, 0.5); setTimeout(() => bell(1760, 0.1, 0.8), 90); },
+  gown: () => { [392, 587, 784, 1175, 1568].forEach((f, i) => setTimeout(() => bell(f, 0.17, 2), i * 45)); noiseHit(900, 0.4, 0.8, "bandpass", 3); },
+  curtain: () => { [262, 392, 523, 659, 784].forEach((f, i) => setTimeout(() => bell(f, 0.17, 2.4), i * 95)); noiseHit(500, 0.45, 1.1, "bandpass", 2.5); },
+  dress: (i: number) => { const f = [523, 587, 659, 784, 988][i]; bell(f, 0.2, 1.5); bell(f * 2, 0.09, 1.1); noiseHit(1300, 0.32, 0.3, "bandpass", 0.4); },
+  applause: () => { noiseHit(200, 0.95, 0.9, "lowpass", 0.4); [131, 262, 392, 523, 784, 1047].forEach((f) => bell(f, 0.2, 3.2)); for (let i = 0; i < 14; i++) setTimeout(() => noiseHit(1500 + Math.random() * 1500, 0.09, 0.06, "bandpass"), 160 + i * 55 + Math.random() * 40); },
   momentum: () => { slide(110, 440, 0.2, 0.7, "sine"); [523, 784, 1175].forEach((f, i) => setTimeout(() => bell(f, 0.09, 1.4), 120 + i * 110)); noiseHit(700, 0.2, 0.7, "bandpass", 3); },
   lance: () => { slide(1500, 320, 0.16, 0.22, "sawtooth"); noiseHit(3000, 0.35, 0.25, "bandpass", 0.25); bell(1319, 0.08, 0.6); },
   shatter: () => { noiseHit(4200, 0.4, 0.4, "bandpass", 0.35); [1760, 2217, 1480].forEach((f, i) => setTimeout(() => bell(f, 0.09, 0.7), i * 35)); },

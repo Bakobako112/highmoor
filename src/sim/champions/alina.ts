@@ -4,8 +4,6 @@ import { clampTo, dist } from "../map";
 import type { Unit, Vec, World } from "../types";
 import { byLevel, far, lastRank, n, rank } from "./numbers";
 
-// matches are much shorter here, so the big spell comes back sooner
-const R_SPEED = 1.2;
 
 const Q = { mana: [60, 65, 70, 75, 80], wait: [8, 7.5, 7, 6.5, 6], hit: [70, 105, 140, 175, 210], slow: [0.25, 0.3, 0.35, 0.4, 0.45], burn: [20, 30, 40, 50, 60], range: far(900), radius: far(250) };
 const W = { mana: [70, 75, 80, 85, 90], wait: [15, 14, 13, 12, 11], shield: [60, 90, 120, 150, 180], heal: [20, 30, 40, 50, 60], range: far(700) };
@@ -110,7 +108,7 @@ export const alina: Champion = {
     r: {
       name: "Wish Upon the Stars",
       text: (l, ap = 0) => { const k = lastRank(l); return `Reaches everyone on the moor. Your side deals ${n(R.hit[k] + ap * 0.08)} extra damage for 6 seconds, and takedowns give gold and health. Enemies attack faster, but for ${R.bewitch[k]} seconds they turn on each other.`; },
-      cooldown: (l) => R.wait[lastRank(l)] / R_SPEED, mana: () => R.mana, castTime: 0.5, range: 0, aim: { shape: "everyone" },
+      cooldown: (l) => R.wait[lastRank(l)], mana: () => R.mana, castTime: 0.5, range: 0, aim: { shape: "everyone" },
       fire(world, unit) {
         const k = lastRank(unit.level), cast = newCast(world);
         const heroes = world.units.filter((u) => u.kind === "champion" && !u.dead), ours = heroes.filter((u) => u.team === unit.team), theirs = heroes.filter((u) => u.team !== unit.team);

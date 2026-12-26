@@ -16,7 +16,7 @@ export const PETS = 6;
 export const PET = { reach: far(520), speed: 11, every: 1, stun: 1, again: 2 };
 
 const stats = { maxHp: 745, damage: 74, range: far(550), attackEvery: 1.25, speed: 6.2, armor: 32, magicResist: 30, hpRegen: 5.5, maxMana: 380, manaRegen: 9, radius: 0.7, ranged: true };
-const growth = { maxHp: 139, maxMana: 42, hpRegen: 0.6, manaRegen: 0.8, damage: 21, attackSpeed: 0.04, armor: 4.5, magicResist: 1.3 };
+const growth = { maxHp: 150, maxMana: 42, hpRegen: 0.6, manaRegen: 0.8, damage: 22, attackSpeed: 0.04, armor: 4.5, magicResist: 1.3 };
 /** Attack damage from items, on top of what she has at this level. */
 const bonus = (unit: Unit) => Math.max(0, unit.damage - stats.damage - growth.damage * (unit.level - 1));
 export const petBite = (unit: Unit) => R.bite[lastRank(unit.level)] + unit.damage * R.biteAd;
