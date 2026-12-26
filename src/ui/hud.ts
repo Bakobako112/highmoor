@@ -58,13 +58,17 @@ export function createHud(world: World, me: Unit, onCast: (key: Key) => void) {
       $("power").textContent = me.ap ? `${Math.round(me.ap)} ability power` : "";
       ($("xp").firstElementChild as HTMLElement).style.width = `${me.level >= 8 ? 100 : (me.xp / xpFor(me.level)) * 100}%`;
       if (me.phase) for (const el of twoHalves) el.dataset.half = me.dualUntil > world.time ? "both" : me.phase;
+      const dragon = me.dragonUntil > world.time;
+      $("hp").classList.toggle("dragon", dragon);
+      slots.r.classList.toggle("again", dragon);
       for (const k of KEYS) {
         const again = !me.dead && (c.abilities[k].again?.ready(world, me) ?? false);
-        slots[k].classList.toggle("again", again);
+        if (k !== "r") slots[k].classList.toggle("again", again);
         const left = me.cooldowns[k] - world.time, wait = slots[k].querySelector<HTMLElement>(".wait")!;
         wait.hidden = left <= 0 || again;
-        if (left > 0) { wait.style.setProperty("--done", `${100 - (left / c.abilities[k].cooldown(me.level)) * 100}%`); wait.textContent = left < 1 ? left.toFixed(1) : String(Math.ceil(left)); }
-        slots[k].classList.toggle("locked", !unlocked(me, k) || me.dead);
+        if (dragon && k === "r") { wait.style.setProperty("--done", `${((me.dragonUntil - world.time) / 12) * 100}%`); wait.textContent = String(Math.ceil(me.dragonUntil - world.time)); }
+        else if (left > 0) { wait.style.setProperty("--done", `${100 - (left / c.abilities[k].cooldown(me.level)) * 100}%`); wait.textContent = left < 1 ? left.toFixed(1) : String(Math.ceil(left)); }
+        slots[k].classList.toggle("locked", !unlocked(me, k) || me.dead || (dragon && k !== "r"));
         slots[k].classList.toggle("dry", me.mana < costOf(me, k));
         slots[k].classList.toggle("aim", aiming === k);
       }

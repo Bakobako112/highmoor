@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { HALF_LENGTH, HALF_WIDTH, HEARTH, laneZ, STONES, WATCHFIRE } from "../sim/map";
 import { glow, mesh, noise, smoothNoise, TEAM_COLOR } from "./kit";
+import { spiritTime } from "./models/beasts";
 import { boulder, stone, textures, tickFlames } from "./surface";
 
 const edge = (x: number, z: number) => Math.hypot(x / HALF_LENGTH, z / HALF_WIDTH);
@@ -194,6 +195,7 @@ export function buildMoor(scene: THREE.Scene, detailed: boolean) {
     update(time: number, focus: THREE.Vector3, portrait = false) {
       wind.value = time;
       tickFlames(time);
+      spiritTime.value = time;
       mist.forEach((m, i) => { m.position.x += Math.sin(time * 0.05 + i) * 0.005; });
       motes.position.set(Math.sin(time * 0.21) * 1.2, Math.sin(time * 0.6) * 0.3, Math.cos(time * 0.17) * 1.2);
       sun.target.position.copy(focus);

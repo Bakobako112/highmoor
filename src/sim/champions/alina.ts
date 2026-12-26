@@ -2,12 +2,8 @@ import type { Champion } from ".";
 import { bless, gainGold, heal, hurt, later, near, resist, shield, slow } from "../combat";
 import { clampTo, dist } from "../map";
 import type { Unit, Vec, World } from "../types";
+import { byLevel, far, lastRank, n, rank } from "./numbers";
 
-// her numbers are written the way they were designed, these fit them to the moor
-const far = (units: number) => (units * 8) / 550;
-const rank = (level: number) => Math.round(((level - 1) * 4) / 7);
-const wishRank = (level: number) => (level >= 8 ? 2 : level >= 5 ? 1 : 0);
-const byLevel = (low: number, high: number, level: number) => low + ((high - low) * (level - 1)) / 7;
 // matches are much shorter here, so the big spell comes back sooner
 const R_SPEED = 2.4;
 
@@ -45,7 +41,6 @@ export function withFriend(world: World, unit: Unit, aim: Vec, range: number) {
   const friend = friends(world, unit).filter((u) => dist(u.pos, unit.pos) <= range + u.radius).sort((a, b) => dist(a.pos, aim) - dist(b.pos, aim))[0];
   return friend ? [unit, friend] : [unit];
 }
-const n = Math.round;
 
 export const alina: Champion = {
   id: "alina",
@@ -115,10 +110,10 @@ export const alina: Champion = {
     },
     r: {
       name: "Wish Upon the Stars",
-      text: (l, ap = 0) => { const k = wishRank(l); return `Reaches everyone on the moor. Your side deals ${n(R.hit[k] + ap * 0.08)} extra damage for 6 seconds, and takedowns give gold and health. Enemies attack faster, but for ${R.bewitch[k]} seconds they turn on each other.`; },
-      cooldown: (l) => R.wait[wishRank(l)] / R_SPEED, mana: () => R.mana, castTime: 0.5, range: 0, aim: { shape: "everyone" },
+      text: (l, ap = 0) => { const k = lastRank(l); return `Reaches everyone on the moor. Your side deals ${n(R.hit[k] + ap * 0.08)} extra damage for 6 seconds, and takedowns give gold and health. Enemies attack faster, but for ${R.bewitch[k]} seconds they turn on each other.`; },
+      cooldown: (l) => R.wait[lastRank(l)] / R_SPEED, mana: () => R.mana, castTime: 0.5, range: 0, aim: { shape: "everyone" },
       fire(world, unit) {
-        const k = wishRank(unit.level), cast = newCast(world);
+        const k = lastRank(unit.level), cast = newCast(world);
         const heroes = world.units.filter((u) => u.kind === "champion" && !u.dead), ours = heroes.filter((u) => u.team === unit.team), theirs = heroes.filter((u) => u.team !== unit.team);
         for (const u of ours) bless(world, u, {
           name: "happy", seconds: 6, left: Infinity, every: 1, perTarget: true, via: ["attack", "basic", "ult"],

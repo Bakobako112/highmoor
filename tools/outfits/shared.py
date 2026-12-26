@@ -100,9 +100,18 @@ leg_angle = lambda p: np.arctan2((p[..., 0] - np.sign(p[..., 0]) * leg_x(p[..., 
 def pointed(p):
     k = np.clip((p[:, 2] - 1.0) / 1.2, 0, 1) * (p[:, 1] < -7.0); q = p.copy(); fx = np.sign(p[:, 0]) * 1.86
     q[:, 0] = fx + (p[:, 0] - fx) * (1 - 0.42 * k); q[:, 2] += 0.3 * k ** 2; return q
+def add_heels(material=None, tall=1.0):
+    hp, hf = [], []
+    for s in (-1, 1):
+        start = len(hp); foot = heads[index["foot.L"]] * [s, 1, 1]
+        for yy_, r in ((-7.75, 0.42), (-8.1, 0.36), (-8.45, 0.2), (-8.95 + 0.9 * (1 - tall), 0.12), (-9.05 + 1.0 * (1 - tall), 0.13)):
+            for k in range(12): hp.append([foot[0] + r * np.sin(k / 12 * tau), yy_, foot[2] - 0.42 + r * np.cos(k / 12 * tau) * 0.9 + (yy_ + 8) * -0.05])
+        hf += [[(start + i * 12 + k, 0), (start + (i + 1) * 12 + k, 0), (start + (i + 1) * 12 + (k + 1) % 12, 0), (start + i * 12 + (k + 1) % 12, 0)] for i in range(4) for k in range(12)]
+    add("heels", to_mesh(np.array(hp), np.zeros((1, 2)), hf, np.array([one(("footLeft" if q[0] > 0 else "footRight", 1)) for q in hp])), material or {"doubleSided": True, "pbrMetallicRoughness": {"baseColorFactor": [*(SILVER / 255) ** 2.2, 1], "metallicFactor": 0.9, "roughnessFactor": 0.3}})
+
 # long hair
 
-def long_hair(layers, length, curl, spread, seed=12, width=(0.3, 0.46), parted=False):
+def long_hair(layers, length, curl, spread, seed=12, width=(0.3, 0.46), parted=False, turns_=(1.5, 2.1), bounce=0.32, puff=0.0):
     hair_n = 512; u, v = np.meshgrid((np.arange(hair_n) + 0.5) / hair_n, 1 - (np.arange(1024) + 0.5) / 1024); r = np.random.default_rng(8)
     lanes = np.zeros(hair_n); reach = np.zeros(hair_n)
     for w_, a_ in ((40, 0.5), (90, 0.35), (170, 0.25)): lanes += np.interp(np.arange(hair_n) / hair_n * w_, np.arange(w_ + 1), r.random(w_ + 1)) * a_
@@ -116,13 +125,14 @@ def long_hair(layers, length, curl, spread, seed=12, width=(0.3, 0.46), parted=F
     for layer, (count, push) in enumerate(layers):
         for i in range(count):
             th = np.interp(i + r.uniform(-0.25, 0.25), [0, count - 1], [-1.72, 1.72]) * (1 - 0.1 * layer)  # 0 = straight back
-            long_ = r.uniform(*length) * (1 - 0.16 * abs(th) / 2); wide = r.uniform(*width); phase = r.uniform(0, tau); turns = r.uniform(1.5, 2.1); start = len(hp); out = np.array([np.sin(th), 0, -np.cos(th)]); side = np.array([np.cos(th), 0, np.sin(th)])
+            long_ = r.uniform(*length) * (1 - 0.16 * abs(th) / 2); wide = r.uniform(*width); phase = r.uniform(0, tau); turns = r.uniform(*turns_); start = len(hp); out = np.array([np.sin(th), 0, -np.cos(th)]); side = np.array([np.cos(th), 0, np.sin(th)])
             path = []
             for k in np.linspace(0, 1, 30):
                 drop = long_ * k; y = skull[1] + 0.5 - 0.25 * layer * 0.4 - drop
                 # over the skull, in at the neck, out over the shoulders, then free
                 rad = np.interp(y, [-1.5, 1.5, 3.5, 5.0, 5.9, 6.8, 7.6, 8.4], [2.7, 2.2, 1.95, 1.66, 1.14, 0.82, 0.6, 0.3]) + push * ramp(k, 0.16, 0.4)
-                wave = ramp(k, 0.25, 0.75); curl_ = curl * wave * np.sin(k * turns * tau + phase); lift = 0.32 * wave * np.cos(k * turns * tau + phase)
+                if puff: rad += puff * np.exp(-((y - 6.3) / 1.25) ** 2) * ramp(k, 0.02, 0.2)
+                wave = ramp(k, 0.25, 0.75); curl_ = curl * wave * np.sin(k * turns * tau + phase); lift = bounce * wave * np.cos(k * turns * tau + phase)
                 p = np.array([skull[0], 0, skull[2] - 0.12 * k]) + out * (rad + lift) * [1.05, 1, 0.92] + side * (curl_ + np.sin(th) * 0.55 * k ** 1.5) + np.array([np.sin(th) * (spread + 0.25 * layer) * ramp(k, 0.2, 0.75), 0, 0])
                 p[1] = y + 0.35 * ramp(k, 0.82, 1) ** 2; path.append(p)
             path = np.array(path)

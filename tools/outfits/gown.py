@@ -78,13 +78,7 @@ top_edge = ramp(y, boot_top(a) - 0.24, boot_top(a) - 0.18); bands = np.exp(-((np
 sole = ramp(-y, 8.02, 8.1); e = np.clip(top_edge + bands * 0.85, 0, 1); hide = fbm(512, 6, 17, 20)
 c = rgb(S["boots"]) * (0.86 + (hide - 0.5)[..., None] * 0.22 + ramp(np.cos(a), -1, 1)[..., None] * 0.16); c = c * (1 - e[..., None]) + rgb("#eef4ff") * e[..., None]; c = c * (1 - sole[..., None] * 0.7)
 garment("boots", pointed(relax(tp, tf, 6, 0.4 * (tp[:, 1] < -7.2))), tw, bt, boot_shape, surface(c, e * 0.7 + hide * 0.12, 1.7, 0.36 - e * 0.1, 0.25 + e * 0.6), thickness=0.06, trim=boot_trim, uv=lambda p, w: (leg_angle(p) / tau + 0.5, (p[:, 1] + 8.3) / 7.2))
-hp, hf = [], []
-for s in (-1, 1):
-    start = len(hp); foot = heads[index["foot.L"]] * [s, 1, 1]
-    for yy_, r in ((-7.75, 0.42), (-8.1, 0.36), (-8.45, 0.2), (-8.95, 0.12), (-9.05, 0.13)):
-        for k in range(12): hp.append([foot[0] + r * np.sin(k / 12 * tau), yy_, foot[2] - 0.42 + r * np.cos(k / 12 * tau) * 0.9 + (yy_ + 8) * -0.05])
-    hf += [[(start + i * 12 + k, 0), (start + (i + 1) * 12 + k, 0), (start + (i + 1) * 12 + (k + 1) % 12, 0), (start + i * 12 + (k + 1) % 12, 0)] for i in range(4) for k in range(12)]
-add("heels", to_mesh(np.array(hp), np.zeros((1, 2)), hf, np.array([one(("footLeft" if q[0] > 0 else "footRight", 1)) for q in hp])), {"doubleSided": True, "pbrMetallicRoughness": {"baseColorFactor": [*(SILVER / 255) ** 2.2, 1], "metallicFactor": 0.9, "roughnessFactor": 0.3}})
+add_heels()
 
 # skirt: short and open in front, long behind
 

@@ -28,9 +28,10 @@ export function clampTo(from: Vec, to: Vec, max: number): Vec {
   return d <= max ? { ...to } : { x: from.x + ((to.x - from.x) / d) * max, z: from.z + ((to.z - from.z) / d) * max };
 }
 
-export function keepInside(pos: Vec, radius: number) {
+export function keepInside(pos: Vec, radius: number, flying = false) {
   const e = Math.hypot(pos.x / (HALF_LENGTH - radius), pos.z / (HALF_WIDTH - radius));
   if (e > 1) { pos.x /= e; pos.z /= e; }
+  if (flying) return;
   for (const s of STONES) {
     const d = dist(pos, s), min = s.r + radius;
     if (d < min) {

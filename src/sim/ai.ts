@@ -28,8 +28,17 @@ export function createAi(team: Team, skill: Skill, slot = 0) {
     const side = team === 0 ? 1 : -1;
     const d = foe ? dist(me.pos, foe.pos) : Infinity;
 
+    const dangerousFor = (u: Unit, pos: Vec) => dist(pos, theirFire.pos) < theirFire.range + 1 && dist(u.pos, theirFire.pos) < theirFire.range + 6 && !world.units.some((x) => x.kind === "lantern" && x.team === team && !x.dead && dist(x.pos, theirFire.pos) < theirFire.range);
     // nobody can see me, get out of here
     if (me.hiddenUntil > world.time && foe && d < 9) { if (me.shadow) tryCast(world, me, foe); return moveTo(world, me, { x: me.pos.x - side * 6, z: me.pos.z }); }
+    if (me.dragonUntil > world.time) {
+      // burn whoever is closest, and lanterns if nobody is
+      const prey = foe && d < 17 ? foe : world.units.filter((u) => u.kind === "lantern" && u.team !== team && !u.dead).sort((a, b) => dist(a.pos, me.pos) - dist(b.pos, me.pos))[0];
+      // home in time: hurt, outnumbered, or almost human again
+      const crowd = theirs.filter((u) => dist(u.pos, me.pos) < 8).length, together = ours.filter((u) => !u.dead && dist(u.pos, me.pos) < 11).length;
+      const leave = !prey || me.hp < me.maxHp * (crowd > together ? 0.6 : 0.38) || me.dragonUntil - world.time < 1.5 || dangerousFor(me, prey.pos);
+      return moveTo(world, me, leave ? HEARTH[team] : prey.pos);
+    }
     if (me.hp < me.maxHp * 0.27) resting = true;
     if (me.hp > me.maxHp * 0.9 && me.mana >= me.maxMana * 0.8) resting = false;
     if (resting) {

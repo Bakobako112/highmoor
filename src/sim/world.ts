@@ -1,5 +1,6 @@
 import { abilityNow, champion } from "./champions";
 import { BETRAYAL_RANGE } from "./champions/alina";
+import { DRAGON_SPEED, GUARD_MANA } from "./champions/jessie";
 import { byId, canSee, dash, DIM_SIGHT, enemiesOf, gainGold, gainXp, hurt, near, R_LEVEL } from "./combat";
 import { direction, dist, HEARTH, HEARTH_RADIUS, keepInside, laneZ, WATCHFIRE } from "./map";
 import { KEYS, type Key, type Team, type Unit, type UnitKind, type Vec, type World } from "./types";
@@ -25,6 +26,7 @@ function makeUnit(world: World, kind: UnitKind, team: Team, pos: Vec, stats: Par
     order: { type: "idle" }, nextAttack: 0, windup: null, casting: null, cooldowns: { q: 0, w: 0, e: 0, r: 0 },
     slow: { amount: 0, until: 0 }, haste: { amount: 0, until: 0 }, steadyUntil: 0, stunUntil: 0, dash: null, burn: null, starburn: null,
     phase: null, scorch: null, gloom: null, eclipsed: null, dualUntil: 0, longUntil: 0, shadow: null, hiddenUntil: 0, revealedUntil: 0, dimUntil: 0,
+    dragonfire: null, haunted: null, biteReady: 0, guard: null, dragonUntil: 0,
     blessings: [], mark: null, frenzy: { amount: 0, until: 0 }, bewitched: { by: 0, until: 0 }, feast: { total: 0, stacks: 0, until: 0 },
     hits: 0, level: 1, xp: 0, kills: 0, deaths: 0, assists: 0, lanterns: 0, dead: false, respawnAt: 0, lastHitChampionAt: -99, hurtBy: new Map(), moving: false,
     ...stats,
@@ -84,7 +86,7 @@ const again = (world: World, unit: Unit, key: Key) => champion(unit.champion!).a
 
 export function canCast(world: World, unit: Unit, key: Key) {
   const paid = again(world, unit, key) || (unit.cooldowns[key] <= world.time && unit.mana >= costOf(unit, key));
-  return !unit.dead && world.winner === null && unlocked(unit, key) && paid && unit.stunUntil <= world.time && !unit.casting && !unit.dash;
+  return !unit.dead && world.winner === null && unlocked(unit, key) && paid && unit.dragonUntil <= world.time && unit.stunUntil <= world.time && !unit.casting && !unit.dash;
 }
 
 export function cast(world: World, unit: Unit, key: Key, aim: Vec): boolean {
@@ -189,7 +191,7 @@ function fireBrain(world: World, unit: Unit) {
 export function speedOf(world: World, unit: Unit) {
   const slowed = unit.slow.until > world.time ? unit.slow.amount : 0;
   const hasted = unit.haste.until > world.time ? unit.haste.amount : 0;
-  return unit.speed * (1 - slowed) * (1 + hasted);
+  return unit.speed * (1 - slowed) * (1 + hasted + (unit.guard?.speed ?? 0) + (unit.dragonUntil > world.time ? DRAGON_SPEED : 0));
 }
 
 export const attackTime = (world: World, unit: Unit) => unit.attackEvery / (1 + unit.attackSpeed + (unit.frenzy.until > world.time ? unit.frenzy.amount : 0));
@@ -202,14 +204,25 @@ function betrayed(world: World, unit: Unit) {
 
 function updateUnit(world: World, unit: Unit, dt: number) {
   unit.moving = false;
+  if (unit.guard && unit.shield <= 0) unit.guard = null;
+  if (unit.guard && unit.guard.until <= world.time) {
+    // it held until the end
+    unit.mana += (unit.maxMana - unit.mana) * GUARD_MANA;
+    unit.guard = null;
+  }
   if (unit.shieldUntil <= world.time) unit.shield = 0;
+  if (unit.dragonUntil && unit.dragonUntil <= world.time) {
+    unit.dragonUntil = 0;
+    keepInside(unit.pos, unit.radius);
+    world.events.push({ type: "human", unit: unit.id });
+  }
   if (unit.blessings.length) unit.blessings = unit.blessings.filter((b) => b.until > world.time && b.left > 0);
   if (unit.feast.stacks && unit.feast.until <= world.time) {
     unit.maxHp -= unit.feast.total;
     unit.hp = Math.min(unit.hp, unit.maxHp);
     unit.feast = { total: 0, stacks: 0, until: 0 };
   }
-  for (const key of ["burn", "starburn", "scorch"] as const) {
+  for (const key of ["burn", "starburn", "scorch", "dragonfire"] as const) {
     const fire = unit[key];
     if (!fire) continue;
     const source = byId(world, fire.source);
@@ -254,6 +267,13 @@ function updateUnit(world: World, unit: Unit, dt: number) {
   }
 
   const order = unit.order;
+  if (unit.dragonUntil > world.time && order.type === "attack") {
+    // a dragon does not hit, it flies over them
+    const prey = byId(world, order.target);
+    if (!prey || prey.dead || !canSee(world, unit, prey)) unit.order = { type: "idle" };
+    else if (dist(unit.pos, prey.pos) > 0.5) walk(world, unit, prey.pos, dt);
+    return;
+  }
   if (order.type === "move") walk(world, unit, order.to, dt);
   if (order.type === "attack") {
     let target = byId(world, order.target);
@@ -282,7 +302,7 @@ function walk(world: World, unit: Unit, to: Vec, dt: number) {
   const before = { ...unit.pos };
   unit.pos.x += ((to.x - unit.pos.x) / d) * stride;
   unit.pos.z += ((to.z - unit.pos.z) / d) * stride;
-  keepInside(unit.pos, unit.radius);
+  keepInside(unit.pos, unit.radius, unit.dragonUntil > world.time);
   // stuck head-on against a stone, slide around it
   if (dist(before, unit.pos) < stride * 0.25) {
     const side = (unit.id % 2 ? 1 : -1) * stride;
@@ -310,7 +330,7 @@ function updateProjectiles(world: World, dt: number) {
     if (p.target !== null) {
       if (!target || target.dead) { p.left = 0; continue; }
       const d = direction(p.pos, target.pos);
-      const speed = p.look === "bolt" ? 17 : 21;
+      const speed = p.speed ?? (p.look === "bolt" ? 17 : 21);
       p.vel = { x: d.x * speed, z: d.z * speed };
     }
     const move = Math.hypot(p.vel.x, p.vel.z) * dt;
@@ -323,6 +343,7 @@ function updateProjectiles(world: World, dt: number) {
     }
     for (const u of near(world, p, p.pos, p.radius)) if (!p.hit.has(u.id)) { p.hit.add(u.id); p.onHit(world, u); }
   }
+  for (const p of world.projectiles) if (p.left <= 0) p.onEnd?.(world);
   world.projectiles = world.projectiles.filter((p) => p.left > 0);
 }
 
@@ -356,7 +377,7 @@ function updatePatches(world: World, dt: number) {
 }
 
 function pushApart(world: World) {
-  const list = world.units.filter((u) => !u.dead && !u.dash);
+  const list = world.units.filter((u) => !u.dead && !u.dash && u.dragonUntil <= world.time);
   for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
     const a = list[i], b = list[j];
     const min = (a.radius + b.radius) * 0.9, d = dist(a.pos, b.pos);

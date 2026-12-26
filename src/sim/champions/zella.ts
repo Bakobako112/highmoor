@@ -2,11 +2,7 @@ import type { Champion } from ".";
 import { enemiesOf, hurt, later, near, slow } from "../combat";
 import { clampTo, direction, dist } from "../map";
 import type { Phase, Unit, Vec, World } from "../types";
-
-const rank = (level: number) => Math.round(((level - 1) * 4) / 7);
-const lastRank = (level: number) => (level >= 8 ? 2 : level >= 5 ? 1 : 0);
-const byLevel = (low: number, high: number, level: number) => low + ((high - low) * (level - 1)) / 7;
-const n = Math.round;
+import { byLevel, lastRank, n, rank } from "./numbers";
 
 // how long Scorch and Gloom wait for their other half
 const MARK = 4;
@@ -94,7 +90,7 @@ export const zella: Champion = {
   ],
   stats: { maxHp: 624, damage: 51, range: 7.7, attackEvery: 1.6, speed: 6.1, armor: 24, magicResist: 30, hpRegen: 5.5, maxMana: 460, manaRegen: 9, radius: 0.75, ranged: true },
   growth: { maxHp: 102, maxMana: 46, hpRegen: 0.55, manaRegen: 0.9, damage: 3, attackSpeed: 0.02, armor: 4.5, magicResist: 1.3 },
-  perGold: { ap: 5.7, maxHp: 4 },
+  perGold: { ap: 5.2, maxHp: 4 },
   passive: { name: "Opposition", text: "Every spell switches her between sun and moon. Hit an enemy with both within 4 seconds and an Eclipse strikes them." },
   abilities: {
     q: {

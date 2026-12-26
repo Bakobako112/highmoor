@@ -24,9 +24,9 @@ export const maren: Champion = {
     "The night the valley fell, she was still ten lamps from the end. She has counted them every night since. Ten.",
     "Now she carries the fire herself. Where Maren walks there is a road, and whatever hides beside it had better move.",
   ],
-  stats: { maxHp: 690, damage: 65, range: 8, attackEvery: 1.3, speed: 6.3, armor: 24, magicResist: 30, hpRegen: 5.2, radius: 0.75, ranged: true },
+  stats: { maxHp: 705, damage: 65, range: 8, attackEvery: 1.3, speed: 6.3, armor: 24, magicResist: 30, hpRegen: 5.2, radius: 0.75, ranged: true },
   growth: { maxHp: 102, damage: 4, armor: 4, magicResist: 1.3, hpRegen: 1.2 },
-  perGold: { damage: 5.3, ap: 8, maxHp: 12 },
+  perGold: { damage: 5.6, ap: 8, maxHp: 12 },
   passive: { name: "Kindling", text: "Maren's abilities set enemies alight. Her next hit on a burning enemy bursts for extra damage and makes her faster for a moment." },
   abilities: {
     q: {

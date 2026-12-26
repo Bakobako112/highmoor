@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { clone } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { boulder, stone, sunDisc } from "../surface";
+import { buildBats, buildBeast } from "./beasts";
 import { body, crescentShape, ease, halo, joint, lathe, light as shining, mat, mesh, noise, starShape, type Rig } from "../kit";
 
 type Clip = { frames: number; speed: number; height: number[]; rotation: string };
@@ -499,6 +500,98 @@ export function buildZella(): Rig {
       const fall = smooth(0, 0.5, s.dead);
       inner.rotation.x = -fall * 1.45;
       inner.position.y = fall * 0.12 - Math.max(0, s.dead - 0.7) * 1.2;
+    },
+  };
+}
+
+export function buildJessie(): Rig {
+  const { root, inner } = body(1.52), p = person("jessie"), wind = drift(p.model);
+  // dark hair on a dark moor needs a little more sky in it
+  p.model.traverse((o) => { if (o instanceof THREE.Mesh && /locks|strands|hair|skirt|panel/.test((o.material as THREE.Material).name)) (o.material as THREE.MeshStandardMaterial).envMapIntensity = 2.2; });
+  inner.add(p.model);
+  p.grip("Right", 0.3);
+  p.grip("Left", 0.2);
+
+  // spirit light in both hands
+  const hands = (["Right", "Left"] as const).map((side) => { const g = new THREE.Group(), h = halo("#a98cff", 0.34, 0.5), core = halo("#e9dcff", 0.13, 0.8); g.add(h, core); inner.add(g); return { side, g, h, core }; });
+  const lamp = new THREE.PointLight("#9d84ff", 4, 7, 1.8);
+  lamp.position.set(0, 1.15, 0.7);
+  inner.add(lamp);
+
+  // her whole pack, only on the champion screen
+  const pack = new THREE.Group();
+  let beasts: { wolf: ReturnType<typeof buildBeast>; fox: ReturnType<typeof buildBeast>; bird: ReturnType<typeof buildBeast>; dragon: ReturnType<typeof buildBeast>; bats: THREE.InstancedMesh } | null = null;
+  const place = new THREE.Matrix4(), spin = new THREE.Quaternion(), tilt = new THREE.Euler(), where = new THREE.Vector3(), size = new THREE.Vector3();
+
+  let stride = Math.random(), glow = 0;
+  const hand = new THREE.Vector3(), last = new THREE.Vector3();
+  return {
+    root, height: 2.7,
+    update(dt, s) {
+      const run = s.moving, breathe = Math.sin(s.time * 1.3), still = 1 - run;
+      stride += dt * 1.3 * (0.4 + run * 0.6);
+      p.sample("idle", s.time * 0.75, 1);
+      p.sample("run", stride, run);
+      for (const [side, k] of [["Left", 1], ["Right", -1]] as const) { p.turn(`thigh${side}`, 0, 0.1 * k * still, 0.05 * k * still); p.turn(`foot${side}`, 0.2 * still, 0.12 * k * still, -0.05 * k * still); }
+
+      let rUp = v(-0.45, -0.88, 0.05), rLow = v(-0.42, -0.62 + breathe * 0.03, 0.5), lUp = v(0.62, -0.68, 0.28), lLow = v(0.12, 0.42 + breathe * 0.04, 0.85), arms = 1 - run * 0.75;
+      if (s.portrait) { rUp = v(-0.5, -0.86, 0.02); rLow = v(-0.6, -0.55, 0.4); lUp = v(0.8, -0.42, 0.34); lLow = v(0.34, 0.86 + breathe * 0.03, 0.34); arms = 1; }
+      const mix = (from: THREE.Vector3, k: number, x: number, y: number, z: number) => from.multiplyScalar(1 - k).add(v(x, y, z).multiplyScalar(k)).normalize();
+      let power = 0;
+      if (s.swing >= 0) {
+        const back = smooth(0, 0.34, s.swing), go = smooth(0.36, 0.54, s.swing), end = smooth(0.74, 1, s.swing), k = back * (1 - end);
+        mix(lUp, k, 0.7 - go * 0.55, 0.25 - go * 0.3, -0.25 + go * 1.2); mix(lLow, k, 0.1, 0.9 - go * 0.85, -0.2 + go * 1.25);
+        p.turn("spine", go * 0.1 * k, (0.3 * back - 0.6 * go) * k); arms = Math.max(arms, k); power = k;
+      }
+      if (s.cast) {
+        const t = Math.min(1, s.cast.t), up = smooth(0, 0.28, t), go = smooth(0.32, 0.52, t), end = smooth(0.74, 1, t), k = up * (1 - end);
+        // sends the werewolf off with a whole-arm sweep
+        if (s.cast.key === "q") { mix(rUp, k, -0.85 + go * 0.7, 0.1 - go * 0.1, -0.4 + go * 1.3); mix(rLow, k, -0.5 + go * 0.6, 0.35 - go * 0.3, 0.1 + go * 1.0); p.turn("spine", go * 0.18 * k, (-0.45 * up + 0.95 * go) * k); }
+        if (s.cast.key === "w") { mix(rUp, k, -0.3 - go * 0.6, -0.5 + go * 0.5, 0.75 - go * 0.55); mix(rLow, k, 0.6 - go * 1.2, 0.5, 0.6); mix(lUp, k, 0.3 + go * 0.6, -0.5 + go * 0.5, 0.75 - go * 0.55); mix(lLow, k, -0.6 + go * 1.2, 0.5, 0.6); }
+        if (s.cast.key === "e") { mix(lUp, k, 0.5, 0.75 - go * 0.6, 0.2 + go * 0.6); mix(lLow, k, 0.1, 1 - go * 0.9, 0.1 + go * 0.9); mix(rUp, k, -0.5, 0.75 - go * 0.6, 0.2 + go * 0.6); mix(rLow, k, -0.1, 1 - go * 0.9, 0.1 + go * 0.9); p.turn("spine", (-0.14 * up + 0.3 * go) * (1 - end), 0); }
+        if (s.cast.key === "r") { mix(rUp, up, -0.6, 0.82, 0.05); mix(rLow, up, -0.25, 1, 0.05); mix(lUp, up, 0.6, 0.82, 0.05); mix(lLow, up, 0.25, 1, 0.05); p.turn("spine", -0.26 * up, 0); }
+        arms = Math.max(arms, k); power = Math.max(power, k);
+      }
+      p.point("armRight", rUp, arms); p.point("forearmRight", rLow, arms); p.point("armLeft", lUp, arms); p.point("forearmLeft", lLow, arms);
+      if (s.stunned) p.turn("head", 0.2 + Math.sin(s.time * 6) * 0.08, Math.sin(s.time * 4) * 0.2);
+      if (s.portrait) p.face(0.1 + Math.sin(s.time * 0.4) * 0.05, 0.07, 1); else p.face(0, s.cast?.key === "r" ? -0.4 : 0.06, 0.8);
+
+      wind.uTime.value = s.time;
+      const pull = root.position.clone().sub(last).length();
+      last.copy(root.position);
+      wind.uTrail.value = ease(wind.uTrail.value, s.portrait ? 0.25 : Math.min(1.4, pull / Math.max(dt, 0.001) / 6.5), 4, dt);
+      wind.uSide.value = ease(wind.uSide.value, s.portrait ? -0.3 + Math.sin(s.time * 0.6) * 0.1 : 0.08, 2, dt);
+
+      glow = ease(glow, power, 10, dt);
+      p.model.updateMatrixWorld(true);
+      M.copy(inner.matrixWorld).invert();
+      for (const h of hands) {
+        hand.setFromMatrixPosition(p.bones[`middle1${h.side}`].matrixWorld).applyMatrix4(M);
+        h.g.position.copy(hand).add(DIR.set(0, 0.03, 0.04));
+        const k = (0.75 + glow * 1.1 + Math.sin(s.time * 6 + (h.side === "Left" ? 1 : 0)) * 0.08) * (1 - s.dead);
+        h.h.scale.setScalar(0.34 * k + 0.001); h.core.scale.setScalar(0.13 * k + 0.001);
+      }
+      lamp.intensity = (3 + glow * 7) * (1 - s.dead);
+
+      if (s.portrait) {
+        if (!beasts) {
+          beasts = { wolf: buildBeast("wolf"), fox: buildBeast("fox"), bird: buildBeast("bird"), dragon: buildBeast("dragon"), bats: buildBats(7) };
+          pack.add(beasts.wolf.root, beasts.fox.root, beasts.bird.root, beasts.dragon.root, beasts.bats);
+          inner.add(pack);
+        }
+        const { wolf, fox, bird, dragon, bats } = beasts, t = s.time;
+        wolf.root.position.set(-0.66, 0, 0.42); wolf.root.rotation.y = -0.42; wolf.root.scale.setScalar(0.66); wolf.move(t, { bite: 0.12 });
+        fox.root.position.set(0.72, 0, 0.16); fox.root.rotation.y = 0.5; fox.root.scale.setScalar(0.6); fox.move(t + 2, {});
+        const a = t * 0.5; bird.root.position.set(0.62 + Math.sin(a) * 0.22, 1.02 + Math.sin(t * 0.9) * 0.06, 0.1 + Math.cos(a) * 0.3); bird.root.rotation.set(0, a + Math.PI / 2, 0.2); bird.root.scale.setScalar(0.5); bird.move(t, { flap: 0.8 });
+        dragon.root.position.set(-0.55, 1.12 + Math.sin(t * 0.8) * 0.05, -3.4); dragon.root.rotation.set(-0.05, 0.62, 0); dragon.root.scale.setScalar(0.74); dragon.move(t * 0.6, { glide: 0.5, bite: 0.35 }); dragon.fade(0.75);
+        for (let i = 0; i < 7; i++) { const b = t * 0.8 + i * 0.9, w = 0.18 + i * 0.06; tilt.set(0, b + Math.PI / 2, 0.35); bats.setMatrixAt(i, place.compose(where.set(0.02 + Math.sin(b) * w * 1.3, 1.95 + i * 0.03, -0.5 + Math.cos(b) * w), spin.setFromEuler(tilt), size.setScalar(0.17 + (i % 3) * 0.03))); }
+        bats.instanceMatrix.needsUpdate = true;
+      }
+      pack.visible = s.portrait === true;
+
+      const fall = smooth(0, 0.5, s.dead);
+      inner.rotation.x = -fall * 1.45;
+      inner.position.y = 0.05 * (1 - fall) + fall * 0.12 - Math.max(0, s.dead - 0.7) * 1.2;
     },
   };
 }

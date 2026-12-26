@@ -17,6 +17,7 @@ export const SHAPES = {
   crescent: crescentShape(0.08).rotateX(-Math.PI / 2),
   rays: starShape(16, 0.74, 0).rotateX(-Math.PI / 2),
   streak: new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+  claw: crescentShape(0.02).scale(0.5, 1, 1),
   tail: new THREE.ConeGeometry(0.5, 1, 10, 1, true).translate(0, 0.5, 0),
   arc: new THREE.TorusGeometry(1, 0.05, 8, 28, Math.PI * 0.8).rotateZ(Math.PI * 0.1).rotateY(Math.PI / 2),
 };
@@ -260,6 +261,23 @@ export function createEffects(scene: THREE.Scene) {
 
   return {
     starfall, wish, beam, sky, eclipse,
+    /** Claw or tooth marks that flash across someone. */
+    claws(at: THREE.Vector3, height: number, size: number, color: string) {
+      const g = new THREE.Group(), lean = Math.random() > 0.5 ? 1 : -1, marks = [-1, 0, 1].map((k) => { const m = plain(SHAPES.claw, light(k ? color : "#ffffff", 0.9)); m.position.x = k * 0.34; m.material.depthTest = false; g.add(m); return m; });
+      add(g, 0.34, (t) => {
+        g.position.set(at.x, height, at.z);
+        g.rotation.set(-0.75, 0, lean * 0.7);
+        g.scale.setScalar(size * (0.7 + t * 0.5));
+        marks.forEach((m, i) => { const k = Math.min(1, Math.max(0, t * 3.2 - i * 0.3)); m.scale.set(0.5 * (1 - t) + 0.02, k + 0.01, 1); m.material.opacity = 0.95 * (1 - t * t); });
+      });
+      sparks({ x: at.x, z: at.z }, height, color, 12, 5, 0.45, 0.22);
+    },
+    /** One flame of the trail a dragon leaves behind. */
+    ember(pos: Vec, color: string, size: number) {
+      const f = flame(color, size, size * 1.5);
+      f.position.set(pos.x, 0, pos.z);
+      add(f, 1.15, (t) => { f.scale.set(size * (1 - t * 0.4), size * 1.5 * (1 - t) + 0.02, 1); f.material.uniforms.uPower.value = 1.1 * (1 - t * t); });
+    },
     /** The end of the ultimate: the sun and the moon let go. */
     finale(at: THREE.Vector3, height: number) {
       const g = new THREE.Group(), gold = column("#ffb04a", 1), violet = column("#9a6cff", 1), core = column("#ffffff", 1);

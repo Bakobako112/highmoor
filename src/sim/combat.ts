@@ -97,9 +97,10 @@ function useBlessings(world: World, holder: Unit, target: Unit, via: Via) {
 function die(world: World, unit: Unit, killer: Unit) {
   unit.hp = 0;
   unit.dead = true;
-  unit.casting = unit.windup = unit.dash = unit.burn = unit.starburn = unit.mark = unit.scorch = unit.gloom = unit.eclipsed = unit.shadow = null;
+  unit.casting = unit.windup = unit.dash = unit.burn = unit.starburn = unit.mark = unit.scorch = unit.gloom = unit.eclipsed = unit.shadow = unit.dragonfire = unit.haunted = unit.guard = null;
   unit.order = { type: "idle" };
   unit.blessings = [];
+  if (unit.dragonUntil > world.time) { unit.dragonUntil = 0; world.events.push({ type: "human", unit: unit.id }); }
   unit.frenzy.until = unit.bewitched.until = unit.hiddenUntil = unit.dimUntil = unit.longUntil = 0;
 
   // everyone who helped, latest first

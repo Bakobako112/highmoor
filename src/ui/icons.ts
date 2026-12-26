@@ -4,7 +4,7 @@ const BELL = (x: number, y: number, s: number, fill: string) =>
   `<path transform="translate(${x} ${y}) scale(${s})" d="M-3-20h6v4c8 1 11 8 11 17 0 8 3 11 6 14v3h-40v-3c3-3 6-6 6-14 0-9 3-16 11-17z" fill="${fill}"/>`;
 
 export const ICONS: Record<string, string> = {
-  ...Object.fromEntries(["alina", "zella"].flatMap((id) => [[id, `art/${id}/face.webp`], ...["passive", "q", "w", "e", "r"].map((k) => [`${id}-${k}`, `art/${id}/${k}.webp`])])),
+  ...Object.fromEntries(["alina", "zella", "jessie"].flatMap((id) => [[id, `art/${id}/face.webp`], ...["passive", "q", "w", "e", "r"].map((k) => [`${id}-${k}`, `art/${id}/${k}.webp`])])),
   "oru-passive": art("#4a3a52", `<path d="M0 72 20 30l14 12 12-16 18 46z" fill="#6d5a78"/>${BELL(32, 40, 1.15, "#d9a14a")}<path d="M34 22l-5 12 6 5-5 13" fill="none" stroke="#3a2a40" stroke-width="3.4"/><path d="M34 22l-5 12 6 5-5 13" fill="none" stroke="#fff0c0" stroke-width="1.2"/>`),
   "oru-q": art("#35506b", `${BELL(14, 44, 0.8, "#e7b45c")}<g fill="none" stroke="#dff3ff" stroke-linecap="round"><path d="M31 24q9 15 0 30" stroke-width="4"/><path d="M41 17q13 22 0 44" stroke-width="4" opacity=".75"/><path d="M51 10q17 29 0 58" stroke-width="4" opacity=".45"/></g>`),
   "oru-w": art("#3f5a4c", `<path d="M32 10 54 20v18c0 14-11 22-22 27C21 60 10 52 10 38V20z" fill="#8fb39a"/><path d="M32 10 54 20v18c0 14-11 22-22 27z" fill="#6d947c"/>${BELL(32, 40, 0.72, "#2d4338")}<path d="M16 32q16 9 32 0v7q-16 9-32 0z" fill="#e9dfcd"/>`),

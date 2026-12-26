@@ -17,6 +17,12 @@ button:disabled { opacity: .7; cursor: wait; }
 :focus-visible { outline: 3px solid var(--bone); outline-offset: 2px; }
 .row { display: flex; flex-wrap: wrap; gap: 10px; }
 
+/* tall art on a wide screen: the picture in the middle, a soft copy of it behind */
+#splash-back { position: fixed; inset: -6vmin; background-size: cover; background-position: 50% 30%; filter: blur(26px) brightness(.55) saturate(1.1); }
+@media (min-width: 1081px) { #splash.tall { object-fit: contain; object-position: 50% 0; mask-image: linear-gradient(90deg, transparent calc(50% - 40vh), #000 calc(50% - 25vh), #000 calc(50% + 25vh), transparent calc(50% + 40vh)); } }
+
+@media (max-width: 1080px) { #splash.tall { inset: -17vh 0 auto; height: 117vh; object-position: 50% 0; } }
+
 /* what a champion hit by Moonfall can still see */
 #dim { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity .3s; background: radial-gradient(circle at 50% 50%, transparent 17vh, #07040fd9 40vh, #07040ff2 70vh); }
 #dim.on { opacity: 1; }
@@ -95,6 +101,7 @@ fieldset :focus-visible + span { outline: 3px solid var(--bone); outline-offset:
 .hp { position: relative; height: 24px; border-radius: 7px; background: #120c17; overflow: hidden; margin-top: 6px; }
 .hp i { position: absolute; inset-block: 0; left: 0; } .hp .fill { background: linear-gradient(#7ff0d5, #35b797); } .hp .shield { background: #f3eadbcc; }
 .hp span { position: absolute; inset: 0; text-align: center; font-weight: 700; font-size: 15px; line-height: 24px; text-shadow: 0 1px 3px #000; font-variant-numeric: tabular-nums; }
+.hp.dragon .fill { background: linear-gradient(#cdb6ff, #7a4dff 55%, #4a7dff); } .hp.dragon { box-shadow: 0 0 0 2px #b79aff, 0 0 16px #8a5cff; }
 .hp.mana { height: 17px; margin-top: -3px; } .hp.mana .fill { background: linear-gradient(#8fb2ff, #4a6fe0); } .hp.mana span { font-size: 14px; line-height: 17px; }
 .purse { display: flex; justify-content: space-between; font-size: 15px; line-height: 1; color: var(--soft); font-variant-numeric: tabular-nums; } #purse { color: var(--gold); }
 .slot.dry .arch > :first-child { filter: saturate(.3) brightness(.55) hue-rotate(20deg); }

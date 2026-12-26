@@ -4,12 +4,13 @@ A 3D arena game for the browser. Two watchfires stand on a moor at dusk. Lead yo
 
 ## Champions
 
+- **Jessie, The Beast Caller.** Mage. Sends spirit beasts at people, and turns into a dragon.
 - **Zella, The Eclipse Accomplice.** Mage. Every spell switches between sun and moon, and both together make an Eclipse.
 - **Alina, The Star Baroness.** Mage. Rains stars, shields and heals a friend, and turns enemies on each other.
 - **Maren, The Lamplighter.** Marksman. Sets things on fire and vaults away.
 - **Oru, The Last Bell.** Tank. A stone giant with a cracked bell in its chest.
 
-The world, the champions, the icons and the sounds are original. Zella, Alina and Maren are built from free, public domain human data (see Credits), and dressed by our own code.
+The world, the champions, the icons and the sounds are original. Jessie, Zella, Alina and Maren are built from free, public domain human data (see Credits), and dressed by our own code.
 
 ```bash
 npm install
@@ -44,6 +45,7 @@ R opens at level 3. Your hearth heals you and fills your mana. Gold makes you st
 2. Give it a body:
    - **Monster:** copy `src/view/models/oru.ts`.
    - **Human:** copy `tools/maren.json`. It sets the face, body, skin, hair and colours. The clothes are in `tools/outfits`. Build it with `tools/build.sh`, then copy `buildMaren` in `src/view/models/people.ts`.
+   - **Spirit animal:** add one to `tools/beasts.py`. It melts simple shapes into a body, grows fur and gives it bones.
    - **Your own 3D file:** a `.glb` made by an artist also works, if you have the right to use it.
 3. Add the new body to `RIGS` in `src/view/stage.ts`.
 4. Add five icons to `src/ui/icons.ts`. Draw an svg, or use the address of an image.
@@ -53,7 +55,7 @@ Only use art you made or have permission to use.
 
 ## Credits
 
-- Zella and Alina: characters, abilities, splash art and icons by Sergi Avlokhashvili
+- Jessie, Zella and Alina: characters, abilities, splash art and icons by Sergi Avlokhashvili
 - Human body, face shapes, skeleton, skin, eyes and hair: [MakeHuman](https://github.com/makehumancommunity/makehuman) (CC0)
 - Human movement: [CMU motion capture](http://mocap.cs.cmu.edu), converted by B. Hahne (free to use)
 - Sky and light: Spruit Sunrise from [Poly Haven](https://polyhaven.com) (CC0)

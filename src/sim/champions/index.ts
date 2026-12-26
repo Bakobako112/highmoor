@@ -1,6 +1,7 @@
 import type { Growth, Key, Phase, Unit, Vec, World } from "../types";
 import { alina } from "./alina";
 import { maren } from "./maren";
+import { jessie } from "./jessie";
 import { oru } from "./oru";
 import { zella } from "./zella";
 
@@ -42,7 +43,7 @@ export type Champion = {
   think: (world: World, unit: Unit, target: Unit, distance: number) => Key | null;
 };
 
-export const CHAMPIONS: Champion[] = [zella, alina, maren, oru];
+export const CHAMPIONS: Champion[] = [jessie, zella, alina, maren, oru];
 export const champion = (id: string) => CHAMPIONS.find((c) => c.id === id)!;
 
 export function abilityNow(world: World, unit: Unit, key: Key): Ability {

@@ -94,6 +94,12 @@ export type Unit = {
   // cannot see far until then
   dimUntil: number;
   blessings: Blessing[];
+  // Jessie: the dragon's fire, her bats, her guard of beasts, and when she is human again
+  dragonfire: Burn | null;
+  haunted: { by: number; more: number; until: number } | null;
+  biteReady: number;
+  guard: { speed: number; until: number } | null;
+  dragonUntil: number;
   mark: { by: number; cast: number; until: number } | null;
   frenzy: { amount: number; until: number };
   // attacks a friend instead of an enemy
@@ -117,7 +123,7 @@ export type Unit = {
 
 export type Projectile = {
   id: number;
-  look: "ember" | "spark" | "toll" | "bolt" | "star" | "crescent" | "sun" | "moon";
+  look: "ember" | "spark" | "toll" | "bolt" | "star" | "crescent" | "sun" | "moon" | "werewolf" | "beast" | "spirit";
   team: Team;
   owner: number;
   pos: Vec;
@@ -126,8 +132,11 @@ export type Projectile = {
   left: number;
   // set = follows this unit, null = flies straight
   target: number | null;
+  // only for those that follow
+  speed?: number;
   hit: Set<number>;
   onHit: (world: World, target: Unit) => void;
+  onEnd?: (world: World) => void;
 };
 
 export type Ring = {
@@ -167,6 +176,12 @@ export type GameEvent =
   | { type: "eclipse"; target: number }
   | { type: "totality"; unit: number; pos: Vec; seconds: number }
   | { type: "finale"; targets: number[] }
+  | { type: "bite"; target: number }
+  | { type: "slash"; target: number }
+  | { type: "swarm"; pos: Vec; radius: number; seconds: number }
+  | { type: "haunted"; target: number }
+  | { type: "dragon"; unit: number; seconds: number }
+  | { type: "human"; unit: number }
   | { type: "wave" }
   | { type: "over"; winner: Team };
 
