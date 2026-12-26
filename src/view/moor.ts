@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { HALF_LENGTH, HALF_WIDTH, HEARTH, laneZ, STONES, WATCHFIRE } from "../sim/map";
+import { HALF_LENGTH, HALF_WIDTH, HEARTH, HEATHER, laneZ, STONES, WATCHFIRE } from "../sim/map";
 import { glow, mesh, noise, smoothNoise, TEAM_COLOR } from "./kit";
 import { spiritTime } from "./models/beasts";
 import { boulder, stone, textures, tickFlames } from "./surface";
@@ -111,7 +111,7 @@ export function buildMoor(scene: THREE.Scene, detailed: boolean) {
   const blocked = (x: number, z: number) => pathAt(x, z) > 0.42 + noise(x * 9, z * 9) * 0.4 || STONES.some((s) => Math.hypot(s.x - x, s.z - z) < s.r * 0.9)
     || Object.values(WATCHFIRE).some((w) => Math.hypot(w.x - x, w.z - z) < 1.3) || Object.values(HEARTH).some((h) => Math.hypot(h.x - x, h.z - z) < 4.2);
   const c = new THREE.Color(), fields: THREE.InstancedMesh[] = [];
-  function scatter(count: number, geometry: THREE.BufferGeometry, material: THREE.MeshStandardMaterial, seed: number, palette: string[], size: (i: number) => number, sway: number, want: (x: number, z: number) => number, shadow: boolean) {
+  function scatter(count: number, geometry: THREE.BufferGeometry, material: THREE.MeshStandardMaterial, seed: number, palette: string[], size: (i: number) => number, sway: number, want: (x: number, z: number) => number, shadow: boolean, spots?: [number, number][]) {
     material.onBeforeCompile = (s) => {
       s.uniforms.uWind = wind;
       s.vertexShader = `uniform float uWind;\n${s.vertexShader}`.replace("#include <begin_vertex>", `#include <begin_vertex>
@@ -123,8 +123,8 @@ export function buildMoor(scene: THREE.Scene, detailed: boolean) {
     const field = new THREE.InstancedMesh(geometry, material, count), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
     let n = 0;
     for (let i = 0; n < count && i < count * 5; i++) {
-      const a = noise(i, seed) * Math.PI * 2, r = Math.sqrt(noise(i, seed + 1)) * 1.3, x = Math.cos(a) * HALF_LENGTH * r, z = Math.sin(a) * HALF_WIDTH * r;
-      if (blocked(x, z) || noise(i, seed + 6) > want(x, z)) continue;
+      const a = noise(i, seed) * Math.PI * 2, r = Math.sqrt(noise(i, seed + 1)) * 1.3, [x, z] = spots ? spots[i] : [Math.cos(a) * HALF_LENGTH * r, Math.sin(a) * HALF_WIDTH * r];
+      if (!spots && (blocked(x, z) || noise(i, seed + 6) > want(x, z))) continue;
       const s = size(i);
       m.compose(new THREE.Vector3(x, height(x, z) - 0.02, z), q.setFromEuler(e.set((noise(i, seed + 7) - 0.5) * 0.35, noise(i, seed + 2) * 6.3, (noise(i, seed + 8) - 0.5) * 0.35)), new THREE.Vector3(s, s * (0.75 + noise(i, seed + 3) * 0.6), s));
       field.setMatrixAt(n, m);
@@ -165,6 +165,10 @@ export function buildMoor(scene: THREE.Scene, detailed: boolean) {
   cards.setAttribute("uv", new THREE.Float32BufferAttribute(cuv, 2));
   cards.setAttribute("normal", new THREE.Float32BufferAttribute(Array.from({ length: 18 }, () => [0, 1, 0]).flat(), 3));
   scatter(detailed ? 6500 : 1800, cards, new THREE.MeshStandardMaterial({ map: heatherTexture(), alphaTest: 0.32, roughness: 0.95, side: THREE.DoubleSide }), 41, ["#ffffff", "#e9d2e6", "#d9c6c0", "#f6e2ee"], (i) => 0.55 + noise(i, 51) * 0.6, 0.12, (x, z) => heatherAt(x, z) * 1.15, detailed);
+
+  // thickets: tall enough to hide in
+  const thicket = HEATHER.flatMap((h, k) => Array.from({ length: detailed ? 120 : 60 }, (_, i): [number, number] => { const r = Math.sqrt((i + 0.5) / (detailed ? 120 : 60)) * h.r, a = i * 2.4 + k; return [h.x + Math.cos(a) * r + (noise(i, k, 91) - 0.5) * 0.3, h.z + Math.sin(a) * r + (noise(i, k, 92) - 0.5) * 0.3]; }));
+  scatter(thicket.length, cards, new THREE.MeshStandardMaterial({ map: heatherTexture(), alphaTest: 0.32, roughness: 0.95, side: THREE.DoubleSide }), 43, ["#cfa6ee", "#b58fe0", "#dcb4e6", "#a983d6"], (i) => 1.45 + noise(i, 53) * 0.7, 0.05, () => 1, detailed, thicket);
 
   const pebbles = new THREE.InstancedMesh(boulder(1, 0.62, 0.8, 44, 3), stone({ color: "#c9c2b8", scale: 0.8 }), 620), pm = new THREE.Matrix4();
   for (let i = 0; i < 620; i++) {

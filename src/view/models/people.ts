@@ -7,6 +7,7 @@ import { buildOrb } from "../life";
 import { buildBats, buildBeast } from "./beasts";
 import { body, crescentShape, ease, halo, joint, lathe, light as shining, mat, mesh, noise, starShape, type Rig } from "../kit";
 import { buildHeel } from "../couture";
+import { growFur } from "../fur";
 
 type Clip = { frames: number; speed: number; height: number[]; rotation: string };
 let motion: { fps: number; bones: string[]; clips: Record<string, Clip & { q: Int16Array }> };
@@ -961,6 +962,126 @@ export function buildTiffany(): Rig {
       const fall = smooth(0, 0.5, s.dead);
       inner.rotation.x = -fall * 1.45;
       inner.position.y = fall * 0.16 - Math.max(0, s.dead - 0.7) * 1.2;
+    },
+  };
+}
+
+/** A curved hunting blade with a crescent cut into it. The grip is at the origin, the point goes along +y. */
+export function buildBlade() {
+  const g = new THREE.Group(), outline = new THREE.Shape();
+  outline.moveTo(-0.018, 0.07); outline.lineTo(-0.034, 0.1); outline.quadraticCurveTo(-0.03, 0.2, 0.01, 0.31); outline.quadraticCurveTo(0.05, 0.42, 0.135, 0.5); outline.quadraticCurveTo(0.075, 0.38, 0.062, 0.29); outline.lineTo(0.074, 0.27); outline.quadraticCurveTo(0.05, 0.25, 0.046, 0.19); outline.quadraticCurveTo(0.044, 0.13, 0.062, 0.1); outline.lineTo(0.02, 0.07);
+  const moon = new THREE.Path(); moon.absarc(0.008, 0.18, 0.017, 0.9, 5.4, false); moon.absarc(0.017, 0.18, 0.0125, 5.0, 1.3, true); outline.holes.push(moon);
+  const steel = new THREE.ExtrudeGeometry(outline, { depth: 0.004, bevelEnabled: true, bevelThickness: 0.005, bevelSize: 0.006, bevelSegments: 2, curveSegments: 14 }).translate(0, 0, -0.002);
+  mesh(steel, mat("#8d99ad", { metal: 0.9, rough: 0.3 }), g);
+  mesh(new THREE.CapsuleGeometry(0.0145, 0.12, 6, 12), mat("#33241c", { rough: 0.75 }), g);
+  for (let i = 0; i < 6; i++) mesh(new THREE.TorusGeometry(0.0155, 0.003, 6, 16).rotateX(Math.PI / 2 + 0.25), mat("#1c1412", { rough: 0.8 }), g, 0, -0.05 + i * 0.02, 0);
+  mesh(new THREE.CapsuleGeometry(0.012, 0.075, 4, 10).rotateZ(Math.PI / 2 - 0.25).scale(1, 1, 0.8), mat("#3a3f4a", { metal: 0.95, rough: 0.35 }), g, 0.006, 0.075, 0);
+  mesh(new THREE.ConeGeometry(0.02, 0.05, 8).rotateX(Math.PI), mat("#3a3f4a", { metal: 0.95, rough: 0.35 }), g, 0, -0.095, 0);
+  return g;
+}
+
+export function buildMarten(): Rig {
+  const { root, inner } = body(1.62), p = person("marten"), wind = drift(p.model), fur = growFur(p.model, 14), blade = buildBlade(), hold = joint(p.bones.handRight);
+  inner.add(p.model);
+  p.grip("Right", 0.95); p.grip("Left", 0.42);
+  hold.add(blade);
+  blade.name = "blade";
+  blade.position.copy(p.bones.middle1Right.position).multiplyScalar(0.82).add(new THREE.Vector3(0, -0.028, 0.012));
+  blade.rotation.set(2.4, 0, 0.65);
+  // eyes that burn in the dark
+  const eyes: THREE.MeshStandardMaterial[] = [];
+  p.model.traverse((o) => { if (o instanceof THREE.SkinnedMesh && (o.material as THREE.Material).name === "wild eyes") { const m = (o.material as THREE.MeshStandardMaterial).clone(); m.emissive.set("#ffae2a"); m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace("#include <emissivemap_fragment>", "totalEmissiveRadiance *= vColor.rgb * vColor.rgb * 1.6;"); }; o.material = m; eyes.push(m); } });
+  const glints = [-1, 1].map((s) => { const h = halo("#ffb52e", 0.16, 0); joint(p.bones.head, s * 0.045, 0.105, 0.125).add(h); return h; });
+
+  type Skin = THREE.MeshStandardMaterial & { userData: { was?: { opacity: number; transparent: boolean } } };
+  // fewer hairs on a phone, nobody sees the difference from up there
+  const coarse = matchMedia("(pointer: coarse)").matches, near = coarse ? 2 : 1, afar = coarse ? 4 : 2;
+  let solid = 1, stride = Math.random(), low = 0, high = 0, wild = 0, sway = 0, turnBefore = 0;
+  const last = new THREE.Vector3(), pull = new THREE.Vector3();
+  return {
+    root, height: 2.75,
+    fade(k) {
+      if (Math.abs(k - solid) < 0.004) return;
+      solid = k;
+      fur.every(k > 0.97 ? afar : 0);
+      p.model.traverse((o) => {
+        if (!(o instanceof THREE.Mesh) || o.userData.layer) return;
+        const own = o.userData.own as Skin | undefined ?? ((from: Skin) => { const m = from.clone() as Skin; m.onBeforeCompile = from.onBeforeCompile; m.customProgramCacheKey = from.customProgramCacheKey; m.userData.was = { opacity: from.opacity, transparent: from.transparent }; return (o.userData.own = o.material = m); })(o.material as Skin);
+        const was = own.userData.was!, bright = own.name === "wild eyes";
+        own.opacity = was.opacity * (bright ? Math.max(k, Math.min(1, k * 3)) : k);
+        const thin = was.transparent || k < 0.99;
+        if (own.transparent !== thin) { own.transparent = thin; own.needsUpdate = true; }
+        o.castShadow = k > 0.6;
+      });
+      blade.visible = k > 0.2;
+    },
+    update(dt, s) {
+      const T = s.time, run = s.moving, breathe = Math.sin(T * 1.7);
+      low = ease(low, s.stalk ? 1 : 0, 8, dt); high = ease(high, s.cling ? 1 : 0, 12, dt); wild = ease(wild, s.flurry ? 1 : 0, 20, dt);
+      stride += dt * 1.45 * (0.4 + run * 0.6);
+      p.sample("idle", T * 0.8, 1);
+      p.sample("run", stride, run);
+      const still = 1 - run, crouch = (s.portrait ? 0.82 : 0.34) + low * 0.5;
+      // knees bent, weight forward, ready to go
+      for (const [side, k] of [["Left", 1], ["Right", -1]] as const) {
+        const front = side === "Right" ? 1 : -1;
+        p.point(`thigh${side}`, v(0.3 * k, -1, 0.42 * crouch + front * 0.34), still * 0.9); p.point(`shin${side}`, v(0.1 * k, -1, -0.62 * crouch + front * 0.1 - 0.12), still * 0.9);
+        p.turn(`foot${side}`, (0.2 * crouch) * still, 0.25 * k * still);
+      }
+      const lean = 0.22 + crouch * 0.4 + run * 0.16;
+      p.turn("spine", lean * 0.75 + breathe * 0.012, s.portrait ? 0.1 : 0); p.turn("chest", lean * 0.45, s.portrait ? 0.12 : 0);
+
+      const mix = (from: THREE.Vector3, k: number, x: number, y: number, z: number) => from.multiplyScalar(1 - k).add(v(x, y, z).multiplyScalar(k)).normalize();
+      // the blade hand low, the other hand open in front
+      let rUp = v(-0.62, -0.78, 0.12 - run * 0.4), rLow = v(-0.24, -0.72, 0.66 - run * 0.5), lUp = v(0.7, -0.52, 0.4 - run * 0.8), lLow = v(0.24, -0.12 + breathe * 0.04, 0.95 - run * 1.3), swipe = 0;
+      if (s.portrait) { rUp = v(-0.66, -0.7, 0.34); rLow = v(-0.16, -0.66, 0.72); lUp = v(0.86, -0.3, 0.4); lLow = v(0.52, 0.1 + breathe * 0.03, 0.85); }
+      if (low > 0.01) { mix(rUp, low, -0.6, -0.55, -0.5); mix(rLow, low, -0.4, -0.75, 0.3); mix(lUp, low, 0.5, -0.8, 0.5); mix(lLow, low, 0.1, -0.7, 0.8); }
+      const slash = (right: boolean, back: number, go: number, k: number) => {
+        const m = right ? -1 : 1, up = right ? rUp : lUp, down = right ? rLow : lLow;
+        mix(up, k, m * (0.95 - go * 1.5), 0.35 - go * 0.75, 0.1 + go * 0.9); mix(down, k, m * (0.6 - go * 1.7), 0.7 - go * 1.2, 0.3 + go * 0.8);
+        p.turn("spine", go * 0.18 * k, m * (-0.55 * back + 1.15 * go) * k); swipe = Math.max(swipe, k);
+      };
+      if (s.swing >= 0) { const back = smooth(0, 0.3, s.swing), go = smooth(0.32, 0.5, s.swing), k = back * (1 - smooth(0.72, 1, s.swing)); slash(Math.floor(T * 0.9) % 2 === 0, back, go, k); }
+      if (s.cast) {
+        const t = Math.min(1, s.cast.t);
+        if (s.cast.key === "q") { slash(false, smooth(0, 0.1, t), smooth(0.02, 0.3, t), smooth(0, 0.06, t) * (1 - smooth(0.34, 0.5, t))); slash(true, smooth(0.36, 0.5, t), smooth(0.5, 0.72, t), smooth(0.36, 0.5, t) * (1 - smooth(0.82, 1, t))); }
+        if (s.cast.key === "e" || s.cast.key === "r") { const k = smooth(0, 0.12, t) * (1 - smooth(0.7, 1, t)); mix(rUp, k, -0.5, 0.8, 0.3); mix(rLow, k, -0.2, 0.85, 0.5); mix(lUp, k, 0.5, 0.8, 0.3); mix(lLow, k, 0.2, 0.85, 0.5); p.turn("spine", -0.5 * k, 0); }
+      }
+      if (wild > 0.01) slash(Math.sin(T * 34) > 0, 0.5, 0.5 + 0.5 * Math.sin(T * 34), wild);
+      if (high > 0.01) {
+        // back against the stone, one hand holding on above
+        mix(rUp, high, -0.55, 0.8, -0.45); mix(rLow, high, -0.15, 0.9, -0.5); mix(lUp, high, 0.62, -0.55, 0.3); mix(lLow, high, 0.35, -0.1, 0.9);
+        for (const [side, k] of [["Left", 1], ["Right", -1]] as const) { p.point(`thigh${side}`, v(0.55 * k, -0.25, 0.8), high); p.point(`shin${side}`, v(0.12 * k, -0.95, -0.75), high); }
+      }
+      p.point("armRight", rUp); p.point("forearmRight", rLow); p.point("armLeft", lUp); p.point("forearmLeft", lLow);
+      if (s.stunned) p.turn("head", 0.3 + Math.sin(T * 6) * 0.08, Math.sin(T * 4) * 0.25);
+      if (s.portrait) p.face(-0.12 + Math.sin(T * 0.5) * 0.1, 0.16, 1); else p.face(Math.sin(T * 0.6) * 0.08 * still, 0.1, 0.9);
+
+      // two tails with a mind of their own. they swing out when he turns and stream behind when he runs
+      const speed = root.position.clone().sub(last), fast = speed.length() / Math.max(dt, 0.001), turned = Math.atan2(Math.sin(root.rotation.y - turnBefore), Math.cos(root.rotation.y - turnBefore)) / Math.max(dt, 0.001);
+      last.copy(root.position); turnBefore = root.rotation.y;
+      sway = ease(sway, THREE.MathUtils.clamp(turned * 0.05, -0.35, 0.35), 5, dt);
+      const stream = Math.min(1, fast / 7);
+      for (const [side, k] of [["Left", 1], ["Right", -1]] as const) for (let i = 0; i < 8; i++) {
+        const wave = Math.sin(T * (1.5 + stream * 5) - i * 0.62 + (k > 0 ? 0 : 1.7)) * (0.05 + i * 0.013), rest = s.portrait ? 1 : 0.8;
+        const lift = [-0.32, -0.12, 0.16, 0.34, 0.44, 0.46, 0.42, 0.36][i] * rest * (1 - stream * 0.75) + (i === 0 ? 0.28 * lean : 0) + low * (i < 3 ? 0.12 : -0.1), out = [0.62, 0.3, 0.1, -0.1, -0.2, -0.24, -0.24, -0.2][i] * rest * (1 - stream * 0.6);
+        const b = p.bones[`tail${i + 1}${side}`];
+        b.quaternion.setFromEuler(new THREE.Euler(lift + wave * 0.5, -k * out + wave + sway * (0.4 + i * 0.12), 0));
+      }
+
+      wind.uTime.value = T;
+      wind.uTrail.value = ease(wind.uTrail.value, s.portrait ? 0.7 : Math.min(1.6, fast / 5.5), 4, dt);
+      wind.uSide.value = ease(wind.uSide.value, s.portrait ? 0.5 + Math.sin(T * 0.7) * 0.18 : 0.06, 2, dt);
+      fur.wind.uTime.value = T;
+      fur.wind.uPull.value.lerp(pull.set(0, -0.12, -stream * 0.5), 1 - Math.exp(-6 * dt));
+      if (solid > 0.97) fur.every(s.portrait ? near : afar);
+      const alive = 1 - s.dead, burn = (1.1 + low * 1.6 + wild * 1.4) * alive;
+      for (const m of eyes) m.emissiveIntensity = burn;
+      for (const h of glints) { h.material.opacity = (low * 0.5 + wild * 0.6 + (s.portrait ? 0.05 : 0.1)) * alive * Math.min(1, solid * 2.4); }
+
+      const fall = smooth(0, 0.5, s.dead);
+      inner.rotation.x = -fall * 1.45 - high * 0.12;
+      inner.position.y = -0.1 * crouch * still * (1 - high) - run * 0.02 + fall * 0.24 - Math.max(0, s.dead - 0.7) * 1.2;
     },
   };
 }

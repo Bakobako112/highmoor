@@ -25,7 +25,7 @@ export const maren: Champion = {
     "Now she carries the fire herself. Where Maren walks there is a road, and whatever hides beside it had better move.",
   ],
   stats: { maxHp: 690, damage: 65, range: 8, attackEvery: 1.3, speed: 6.3, armor: 24, magicResist: 30, hpRegen: 5.2, radius: 0.75, ranged: true },
-  growth: { maxHp: 147, damage: 21, armor: 4, magicResist: 1.3, hpRegen: 1.2, ap: 10 },
+  growth: { maxHp: 155, damage: 23, armor: 4, magicResist: 1.3, hpRegen: 1.2, ap: 10 },
   passive: { name: "Kindling", text: "Maren's abilities set enemies alight. Her next hit on a burning enemy bursts for extra damage and makes her faster for a moment." },
   abilities: {
     q: {

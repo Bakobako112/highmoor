@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { sound } from "./audio";
 import { createAi, type Skill } from "./sim/ai";
 import { abilityNow, champion } from "./sim/champions";
+import { hunting, isQuarry } from "./sim/champions/marten";
 import { canSee } from "./sim/combat";
 import { clampTo, dist } from "./sim/map";
 import type { GameEvent, Key, Unit, Vec, World } from "./sim/types";
@@ -15,6 +16,7 @@ import { ease, halo, light, mat, TEAM_COLOR, type Rig } from "./view/kit";
 import { buildLantern, buildWatchfire } from "./view/models/others";
 import { buildPaw, dreamTime, printSprite, RAINBOW, rainbow, rainbowSkin } from "./view/dream";
 import { type Act, buildCompact, buildFalling, buildGuard, buildHeel, buildStorm, buildVenue, DRESS, heelTrail } from "./view/couture";
+import { AMBER, buildClaws, buildMark, buildMoonrise, buildSmoke, MOONLIT } from "./view/hunt";
 import { buildField, buildLance, buildShackle, buildSpring, buildZero, motionTime } from "./view/motion";
 import { buildOrb, buildTree, butterfly, lily, LEAF, shell } from "./view/life";
 import { type Beast, buildBats, buildBeast, EDGE } from "./view/models/beasts";
@@ -23,7 +25,7 @@ import { RIGS, type Stage } from "./view/stage";
 
 const TICK = 1 / 60;
 const ORBIT = new THREE.TorusGeometry(1.35, 0.025, 6, 40, 1.5).rotateX(Math.PI / 2);
-type Look = { unit: Unit; rig: Rig; from: Vec; to: Vec; facing: number; moving: number; swingAt: number; castAt: number; castKey: Key | null; castFor: number; diedAt: number; ring?: THREE.Mesh; bubble?: THREE.Mesh; stars?: THREE.Group; shadow?: Rig; lag?: number; mode?: "solar" | "lunar" | "both"; solid?: number; pack?: Beast[]; dragon?: Beast & { fire: THREE.Group; flames: THREE.Object3D[]; from: number; until: number; last: Vec }; breath?: THREE.Group & { until?: number }; crystals?: THREE.Group; calling?: THREE.Group; foxfire?: THREE.Group; ruff?: THREE.Group; shackle?: THREE.Group; guard?: ReturnType<typeof buildGuard>; threads?: THREE.Mesh[]; aura?: THREE.Mesh[]; field?: ReturnType<typeof buildField> & { from: number; until: number }; spring?: ReturnType<typeof buildSpring> & { from: number; until: number }; dream?: THREE.Group & { until?: number; from?: number; radius?: number }; soul?: THREE.Group };
+type Look = { unit: Unit; rig: Rig; from: Vec; to: Vec; facing: number; moving: number; swingAt: number; castAt: number; castKey: Key | null; castFor: number; diedAt: number; ring?: THREE.Mesh; bubble?: THREE.Mesh; stars?: THREE.Group; shadow?: Rig; lag?: number; mode?: "solar" | "lunar" | "both"; solid?: number; pack?: Beast[]; dragon?: Beast & { fire: THREE.Group; flames: THREE.Object3D[]; from: number; until: number; last: Vec }; breath?: THREE.Group & { until?: number }; crystals?: THREE.Group; calling?: THREE.Group; foxfire?: THREE.Group; ruff?: THREE.Group; shackle?: THREE.Group; guard?: ReturnType<typeof buildGuard>; prey?: ReturnType<typeof buildMark>; hop?: { from: number; seconds: number; up: number; down: number }; perch?: number; high?: number; threads?: THREE.Mesh[]; aura?: THREE.Mesh[]; field?: ReturnType<typeof buildField> & { from: number; until: number }; spring?: ReturnType<typeof buildSpring> & { from: number; until: number }; dream?: THREE.Group & { until?: number; from?: number; radius?: number }; soul?: THREE.Group };
 export type Match = ReturnType<typeof createMatch>;
 
 export function createMatch(stage: Stage, ours: string[], theirs: string[], skill: Skill, onOver: (won: boolean, world: World, me: Unit) => void) {
@@ -116,7 +118,7 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
     if (look.stars) scene.remove(look.stars);
     if (look.shadow) scene.remove(look.shadow.root);
     for (const b of look.pack ?? []) scene.remove(b.root);
-    for (const g of [look.breath, look.crystals, look.calling, look.soul, look.foxfire, look.ruff, look.dream, look.shackle, look.field?.root, look.spring?.root, look.guard?.root, ...(look.threads ?? []), ...(look.aura ?? [])]) if (g) scene.remove(g);
+    for (const g of [look.breath, look.crystals, look.calling, look.soul, look.foxfire, look.ruff, look.dream, look.shackle, look.field?.root, look.spring?.root, look.guard?.root, look.prey?.root, ...(look.threads ?? []), ...(look.aura ?? [])]) if (g) scene.remove(g);
     if (look.dragon) scene.remove(look.dragon.root, look.dragon.fire);
     look.rig.root.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); if (o instanceof THREE.Sprite) o.material.dispose(); });
     looks.delete(id);
@@ -135,6 +137,9 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
     if (look === "toll") {
       for (let i = 0; i < 4; i++) { const arc = new THREE.Mesh(SHAPES.arc, light("#ffd890", 0.9 - i * 0.2)); arc.scale.set(1, 1.05 - i * 0.12, 1.25 - i * 0.16); arc.position.set(-i * 0.5, 0.1, 0); g.add(arc); }
       const h = halo("#ffd890", 2.6, 0.5); h.position.y = 0.9; g.add(h);
+    } else if (look === "claws") {
+      for (const z of [-0.5, -0.17, 0.17, 0.5]) { const c = new THREE.Mesh(SHAPES.crescent, light(MOONLIT, 0.9)); c.scale.set(0.55, 1, 0.8); c.position.set(-Math.abs(z) * 0.5, 0, z); g.add(c); }
+      g.add(halo(MOONLIT, 2, 0.5));
     } else if (look === "heel") {
       const shoe = buildHeel(1.5); shoe.name = "spins";
       g.add(heelTrail(), shoe);
@@ -196,7 +201,7 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
   function show(e: GameEvent) {
     const unit = "unit" in e ? world.units.find((u) => u.id === e.unit) ?? looks.get(e.unit)?.unit : undefined;
     const close = unit ? dist(unit.pos, me.pos) < 24 : true;
-    if (e.type === "swing" && unit) { const l = looks.get(unit.id); if (l) l.swingAt = world.time; if (unit.champion === "maren" && close) sound.shot(); if (unit.champion === "alina" && close) sound.twinkle(); if ((unit.phase || unit.champion === "jessie") && close) sound.shot(); if (unit.champion === "wanderer" && close) sound.twinkle(); if (unit.champion === "mimi" && close) sound.pop(); if (unit.champion === "laura" && close) sound.twinkle(); }
+    if (e.type === "swing" && unit) { const l = looks.get(unit.id); if (l) l.swingAt = world.time; if (unit.champion === "maren" && close) sound.shot(); if (unit.champion === "alina" && close) sound.twinkle(); if ((unit.phase || unit.champion === "jessie") && close) sound.shot(); if (unit.champion === "wanderer" && close) sound.twinkle(); if (unit.champion === "mimi" && close) sound.pop(); if (unit.champion === "laura" && close) sound.twinkle(); if (unit.champion === "marten" && close) sound.rake(false); }
     if (e.type === "damage") {
       const target = looks.get(e.target);
       if (!target) return;
@@ -242,6 +247,7 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
         if (e.mode !== "solar") { effects.smoke(unit.pos, 1.8); sound.shadow(); }
       }
       if (id === "tiffany-q" && close) sound.heel();
+      if (id === "marten-r" && !e.again && close) sound.growl();
       if (id === "laura-q" && close) sound.lance();
       if (id === "laura-w" && close) sound.hasten();
       if (id === "laura-r" && close) sound.wound();
@@ -268,7 +274,8 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
         effects.ripple(p, e.radius * 1.1, "#ffd98a"); effects.ripple(p, e.radius * 0.7, "#ff9ae0"); effects.burst(e.pos, e.radius * 0.7, "#ffc4f0"); effects.pillar(p, "#e07bff", "#fff0d8", e.radius * 0.4);
         DRESS.forEach((d, i) => { const a = (i / 5) * Math.PI * 2 - Math.PI / 2; effects.sparks({ x: e.pos.x + Math.cos(a) * e.radius * 0.58, z: e.pos.z + Math.sin(a) * e.radius * 0.58 }, 1.4, d.glow, 34, 11, 1.1, 0.34); });
         if (dist(e.pos, me.pos) < 28) sound.applause(); shake = Math.max(shake, 0.9);
-      } else if (unit.champion !== "laura") { effects.burst(e.pos, e.radius, "#ff9a3d"); effects.flames(e.pos, e.radius, "#ff8a30"); effects.sparks(e.pos, 0.5, "#ffc46b", 22, 7); if (close) sound.fire(); if (e.key === "r") shake = Math.max(shake, 0.25); }
+      } else if (unit.champion === "marten") { effects.burst(e.pos, e.radius, MOONLIT); clawAt(e.pos, -unit.facing, 0.9, 1); if (close) sound.pounce(); shake = Math.max(shake, 0.22); }
+      else if (unit.champion !== "laura") { effects.burst(e.pos, e.radius, "#ff9a3d"); effects.flames(e.pos, e.radius, "#ff8a30"); effects.sparks(e.pos, 0.5, "#ffc46b", 22, 7); if (close) sound.fire(); if (e.key === "r") shake = Math.max(shake, 0.25); }
     }
     if (e.type === "beam") { effects.beam(e.from, e.to, e.width); if (dist(e.from, me.pos) < 26) sound.sunbeam(); }
     if (e.type === "sky") effects.sky(e.look, e.pos, e.radius, e.time);
@@ -340,6 +347,22 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
         if (mine) hud.say(capital(little ? `${by} sent ${nameOf(l.unit)} home` : l.unit.champion === "mimi" ? `${by} put ${nameOf(l.unit)} to sleep` : `${by} put ${nameOf(l.unit)} down`));
       }
     }
+    if (e.type === "rake" && unit) { const a = Math.atan2(e.way.z, e.way.x), p = { x: unit.pos.x + e.way.x * 1.9, z: unit.pos.z + e.way.z * 1.9 }; clawAt(p, a, e.second ? -0.7 : 0.7, e.second ? 1.7 : 1.4); if (close) sound.rake(e.second); }
+    if ((e.type === "pounce" || e.type === "slam" || e.type === "lunge") && unit) {
+      const l = looks.get(e.target);
+      if (l) { const a = Math.atan2(l.unit.pos.z - unit.pos.z, l.unit.pos.x - unit.pos.x); clawAt(l.unit.pos, a, 0.8, 1.15); if (e.type !== "slam") clawAt(l.unit.pos, a, -0.8, 1.15); effects.sparks(l.unit.pos, l.rig.height * 0.5, "#c8f6ff", 30, 8, 0.5, 0.22); if (e.type === "lunge" && e.behind) { numbers.push({ at: l.rig.root.position.clone().setY(l.rig.height + 0.4), text: "Crippled", age: 0, big: true, mine: l.unit === me }); } }
+      if (close) sound.pounce(); shake = Math.max(shake, 0.2);
+    }
+    if (e.type === "scent" && unit && (unit === me || e.target === me.id)) { sound.heartbeat(); const l = looks.get(e.target); if (l) effects.ripple(l.rig.root.position, 1.8, MOONLIT); }
+    if (e.type === "leap" && unit) { const l = looks.get(unit.id); if (l) { l.hop = { from: world.time, seconds: e.seconds, up: l.perch ?? 0, down: e.wall ? 1.75 : 0 }; l.perch = e.wall ? 1.75 : 0; } effects.sparks(unit.pos, 0.3, "#b8a890", 16, 4, 0.5, 0.2); if (close) sound.leap(); }
+    if (e.type === "cling" && unit) { effects.sparks(unit.pos, 1.9, "#cfc8bd", 22, 4, 0.6, 0.2); if (close) sound.grab(); }
+    if (e.type === "nightstep" && unit) { open(buildSmoke(), 0.95, unit.pos); effects.sparks(unit.pos, 1.8, AMBER, 6, 2, 0.6, 0.18); if (close) sound.nightstep(); }
+    if (e.type === "deeper" && unit) { effects.petals(unit.pos, 12, 1.2, 2.2); if (unit === me) sound.nightstep(); }
+    if (e.type === "hunt" && unit) { const l = looks.get(e.target); if (l) { const m = open(buildMoonrise(e.seconds), 2.2); m.follow = l; m.faces = true; } if (close || e.target === me.id || unit === me) sound.hunt(); hud.say(unit === me ? "The hunt begins" : e.target === me.id ? "Marten is hunting you" : `Marten hunts ${l ? champion(l.unit.champion!).name : "somebody"}`, 1.8); shake = Math.max(shake, 0.25); }
+    if (e.type === "footprint" && unit) { const l = looks.get(e.target); if (l && (unit.team === 0 || l.unit === me)) { const a = unit.pos, b = l.unit.pos, d = Math.min(5, Math.floor(dist(a, b) / 1.6)); for (let i = 1; i <= d; i++) effects.stamp({ x: a.x + (b.x - a.x) * (i / (d + 1)), z: a.z + (b.z - a.z) * (i / (d + 1)) }, 0.9, AMBER); effects.ripple(l.rig.root.position, 2.2, AMBER); if (l.unit === me || unit === me) sound.heartbeat(); } }
+    if (e.type === "flurry" && unit) { if (close) sound.growl(); }
+    if (e.type === "claw") { const l = looks.get(e.target), m = unit; if (l && m) { clawAt(l.unit.pos, m.facing, (Math.random() - 0.5) * 2.6, e.last ? 1.7 : 1.05, e.last ? "#ffd27a" : MOONLIT); effects.sparks(l.unit.pos, l.rig.height * 0.5, e.last ? "#ffe0a0" : "#c8f6ff", e.last ? 54 : 14, e.last ? 11 : 7, 0.6, 0.24); if (e.last) effects.burst(l.unit.pos, 2.6, MOONLIT); if (close) { if (e.last) sound.pounce(); else sound.rake(true); } shake = Math.max(shake, e.last ? 0.6 : 0.14); } }
+    if (e.type === "continues" && unit) { hud.say(unit === me ? "The hunt continues. Press R" : "The hunt continues", 2.6); if (close || unit === me) sound.hunt(); }
     if (e.type === "gown" && unit) { const p = at(unit); effects.ripple(p, 4, "#ffd98a"); effects.sparks(unit.pos, 1.4, "#ffe6b0", 60, 9, 0.9, 0.3); effects.burst(unit.pos, 2.6, "#ff9ae0"); if (close) sound.gown(); hud.say(unit === me ? "Not in this dress" : `${capital(nameOf(unit))} is protected by the gown`, 1.8); }
     if (e.type === "rhythm" && unit === me) { sound.rhythm(); effects.sparks(me.pos, 1.6, "#ffd98a", 14, 4, 0.5, 0.2); }
     if (e.type === "powder") { const l = looks.get(e.target); if (l) { const a = open(buildCompact(), 1.1); a.follow = l; a.high = l.rig.height + 0.35; effects.sparks(l.unit.pos, l.rig.height * 0.8, "#ffb8dc", 26, 3, 0.9, 0.24); if (dist(l.unit.pos, me.pos) < 24) sound.powder(); } }
@@ -510,7 +533,7 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
       const { unit, rig } = l;
       if (unit.dead || (unit.team === 1 && !canSee(world, me, unit))) continue;
       const p = rig.root.position;
-      const dragon = unit.dragonUntil > world.time, [x, y] = project(v.set(p.x, dragon ? 5.4 : rig.height + (unit.kind === "watchfire" ? 0.7 : 0.45), p.z));
+      const dragon = unit.dragonUntil > world.time, [x, y] = project(v.set(p.x, dragon ? 5.4 : rig.height + (unit.cling ? p.y : 0) + (unit.kind === "watchfire" ? 0.7 : 0.45), p.z));
       if (x < -80 || x > innerWidth + 80 || y < -40 || y > innerHeight + 40) continue;
       const hero = unit.kind === "champion", w = hero ? 108 : unit.kind === "watchfire" ? 132 : 32, h = hero ? 11 : unit.kind === "watchfire" ? 11 : 4;
       const left = Math.round(x - w / 2), top = Math.round(y - h), whole = Math.max(unit.maxHp, unit.hp + unit.shield), part = (from: number, to: number, y0 = top, tall = h) => slab(left + from * w, y0, Math.max(0, to - from) * w, tall);
@@ -530,6 +553,10 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
       if (unit.gloom && unit.gloom.until > world.time) drawOrb(x - w / 2 - 13, top + h / 2, "lunar");
       if (unit.haunted && unit.haunted.until > world.time) drawBat(x - w / 2 - 16, top + h / 2);
       if (unit.vulnerable && unit.vulnerable.until > world.time) drawHeart(x - w / 2 - 14, top + h / 2);
+      for (const m of looks.values()) if (m.unit.champion === "marten" && !m.unit.dead && m.unit.hunted.target === unit.id && m.unit.hunted.until > world.time && (m.unit.team === 0 || unit === me)) for (let k = 0; k < 3; k++) {
+        // one claw mark for every Hunt
+        const cx = x + (k - 1) * 14, cy = top - (hero ? 36 : 14); pen.beginPath(); pen.moveTo(cx + 5, cy - 9); pen.quadraticCurveTo(cx + 1, cy, cx - 5, cy + 8); pen.lineCap = "round"; pen.lineWidth = 7; pen.strokeStyle = "#0b0614"; pen.stroke(); pen.lineWidth = 4; pen.strokeStyle = k < m.unit.hunted.count ? MOONLIT : "#ffffff40"; pen.stroke();
+      }
       // how many of Mimi's hits are on this one
       for (const m of looks.values()) if (m.unit.paws.target === unit.id && m.unit.paws.count > 0 && !m.unit.dead) for (let k = 0; k < 3; k++) { pen.beginPath(); pen.arc(x + (k - 1) * 13, top - (hero ? 33 : 11), 4.4, 0, 7); pen.lineWidth = 3; pen.strokeStyle = "#0b0614"; pen.stroke(); pen.fillStyle = k < m.unit.paws.count ? "#ff8ac8" : "#4a3550"; pen.fill(); }
       if (!hero) continue;
@@ -607,7 +634,7 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
   }
 
   // Tiffany: everything that has its own little act, and ends by itself
-  type Running = Act & { from: number; until: number; follow?: Look; high?: number; at?: number; land?: () => void };
+  type Running = Act & { from: number; until: number; follow?: Look; high?: number; faces?: boolean; at?: number; land?: () => void };
   const acts: Running[] = [];
   let venue: ReturnType<typeof buildVenue> | null = null;
   function open(act: Act, seconds: number, pos?: Vec) {
@@ -616,6 +643,21 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
     scene.add(a.root); acts.push(a);
     return a;
   }
+  function clawAt(pos: Vec, facing: number, tilt: number, size: number, color?: string) { const a = open(buildClaws(size, facing, tilt, color), 0.46, pos); a.root.position.y = 1.35; }
+  /** The mark over somebody Marten smells, for him and for them. */
+  function drawHunt() {
+    const now = world.time, m = world.units.find((u) => u.champion === "marten" && !u.dead);
+    for (const l of looks.values()) {
+      const { unit } = l, on = !!m && !unit.dead && unit.kind === "champion" && (m.team === 0 || unit === me) && (isQuarry(world, m, unit) || hunting(world, m)?.prey === unit.id);
+      if (on && !l.prey) { l.prey = buildMark(); scene.add(l.prey.root); }
+      if (!l.prey) continue;
+      l.prey.root.visible = on;
+      if (!on) continue;
+      const p = l.rig.root.position; l.prey.root.position.set(p.x, p.y + l.rig.height * 0.55, p.z); l.prey.root.quaternion.copy(camera.quaternion); l.prey.spin.rotation.z = now * 0.8; l.prey.root.scale.setScalar(1 + Math.sin(now * 5) * 0.05);
+    }
+    const dim = document.getElementById("dim")!, hunt = m && hunting(world, m);
+    dim.classList.toggle("prey", hunt?.prey === me.id); dim.classList.toggle("hunt", !!hunt && m === me);
+  }
   function drawCouture() {
     const now = world.time;
     for (let i = acts.length - 1; i >= 0; i--) {
@@ -623,6 +665,7 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
       if (now > a.until) { scene.remove(a.root); acts.splice(i, 1); if (a === (venue as Act | null)) venue = null; continue; }
       if (a.follow) { const p = a.follow.rig.root.position; a.root.position.set(p.x, a.high ?? 0.12, p.z); }
       if (a.land && now - a.from >= a.at!) { a.land(); a.land = undefined; }
+      if (a.faces) a.root.rotation.y = Math.atan2(camera.position.x - a.root.position.x, camera.position.z - a.root.position.z);
       a.move(now, now - a.from, a.until - now);
     }
     for (const l of looks.values()) {
@@ -843,15 +886,22 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
       const p = rig.root.position;
       p.set(l.from.x + (l.to.x - l.from.x) * blend, 0, l.from.z + (l.to.z - l.from.z) * blend);
       if (unit.dash && unit.champion === "maren") p.y = Math.sin(Math.max(0, Math.min(1, (unit.dash.until - now) / 0.4)) * Math.PI) * 1.9;
+      if (unit.champion === "marten") {
+        // in the air, or up on a stone
+        if (!unit.cling && !unit.dash) l.perch = 0;
+        const h = l.hop, k = h ? (now - h.from) / Math.max(0.05, h.seconds) : 1;
+        p.y = h && k < 1 ? h.up + (h.down - h.up) * k + Math.sin(k * Math.PI) * 1.5 : ease(l.high ?? 0, unit.cling ? 1.75 : 0, unit.cling ? 30 : 10, dt);
+        l.high = p.y;
+      }
       const turn = Math.atan2(Math.sin(unit.facing - l.facing), Math.cos(unit.facing - l.facing));
       l.facing += turn * (1 - Math.exp(-14 * dt));
       rig.root.rotation.y = unit.kind === "watchfire" ? 0 : -l.facing;
       l.moving = ease(l.moving, unit.moving ? 1 : 0, 12, dt);
       const swing = (now - l.swingAt) / (attackTime(world, unit) * 0.55), t = (now - l.castAt) / l.castFor;
-      rig.update(dt, { time: now + id, moving: l.moving, swing: swing < 1 ? swing : -1, cast: l.castKey && t < 1 ? { key: l.castKey, t, mode: l.mode } : null, phase: unit.phase ? (unit.dualUntil > now ? "both" : unit.phase) : undefined, shield: unit.shield > 0, stunned: unit.stunUntil > now, dashing: unit.dash !== null && unit.champion === "maren", dead, hp: unit.hp / unit.maxHp, wild: unit.overdrive.until > now, dream: unit.dreamUntil > now });
+      rig.update(dt, { time: now + id, moving: l.moving, swing: swing < 1 ? swing : -1, cast: l.castKey && t < 1 ? { key: l.castKey, t, mode: l.mode } : null, phase: unit.phase ? (unit.dualUntil > now ? "both" : unit.phase) : undefined, shield: unit.shield > 0, stunned: unit.stunUntil > now, dashing: unit.dash !== null && unit.champion === "maren", dead, hp: unit.hp / unit.maxHp, wild: unit.overdrive.until > now, dream: unit.dreamUntil > now, stalk: unit.champion === "marten" && (unit.hiddenUntil > now || unit.stalk > now), cling: unit.cling !== null, flurry: unit.awayUntil > now });
       const dragon = unit.dragonUntil > now;
-      rig.root.visible = (dead < 1 || unit.kind === "watchfire") && !dragon;
-      const seen = canSee(world, me, unit), hidden = unit.hiddenUntil > now;
+      const seen = canSee(world, me, unit), hidden = unit.hiddenUntil > now, lost = unit.team === 1 && !seen && !hidden && !unit.dead;
+      rig.root.visible = (dead < 1 || unit.kind === "watchfire") && !dragon && !(lost && unit.kind === "champion");
       if (rig.fade) { l.solid = ease(l.solid ?? 1, !hidden ? 1 : unit.team === 0 ? 0.38 : seen ? 0.3 : 0.05, 12, dt); rig.fade(l.solid); }
       if (l.shadow) {
         l.shadow.root.visible = unit.shadow !== null;
@@ -967,6 +1017,7 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
       drawDream(live);
       drawMotion();
       drawCouture();
+      drawHunt();
       if ((taught && world.time > 9) || world.time > 32) hud.hint("");
 
       const watch = finished ? fireOf(world, world.winner === 0 ? 1 : 0).pos : me.pos;
@@ -984,7 +1035,7 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
       stage.moor.update(world.time, focus);
       effects.update(live);
       drawOverlay(live);
-      document.getElementById("dim")!.classList.toggle("on", me.dimUntil > world.time && !me.dead);
+      document.getElementById("dim")!.classList.toggle("on", (me.dimUntil > world.time || hunting(world, me) !== null) && !me.dead);
       hud.update(aiming);
       if (!finished) shop.update();
     },

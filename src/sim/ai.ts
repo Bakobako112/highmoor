@@ -1,5 +1,5 @@
 import { champion } from "./champions";
-import { canSee, DIM_SIGHT } from "./combat";
+import { canSee } from "./combat";
 import { dist, HEARTH, laneZ } from "./map";
 import { buyNext, canShop, costFor, nextFor } from "./shop";
 import type { Team, Unit, Vec, World } from "./types";
@@ -32,7 +32,7 @@ export function createAi(team: Team, skill: Skill, slot = 0) {
 
     const dangerousFor = (u: Unit, pos: Vec) => dist(pos, theirFire.pos) < theirFire.range + 1 && dist(u.pos, theirFire.pos) < theirFire.range + 6 && !world.units.some((x) => x.kind === "lantern" && x.team === team && !x.dead && dist(x.pos, theirFire.pos) < theirFire.range);
     // nobody can see me, get out of here
-    if (me.hiddenUntil > world.time && foe && d < 9) { if (me.shadow) tryCast(world, me, foe); return moveTo(world, me, { x: me.pos.x - side * 6, z: me.pos.z }); }
+    if (me.hiddenUntil > world.time && me.stalk <= world.time && foe && d < 9) { if (me.shadow) tryCast(world, me, foe); return moveTo(world, me, { x: me.pos.x - side * 6, z: me.pos.z }); }
     if (me.dragonUntil > world.time) {
       // burn whoever is closest, and lanterns if nobody is
       const prey = foe && d < 17 ? foe : world.units.filter((u) => u.kind === "lantern" && u.team !== team && !u.dead).sort((a, b) => dist(a.pos, me.pos) - dist(b.pos, me.pos))[0];
@@ -84,10 +84,12 @@ export function createAi(team: Team, skill: Skill, slot = 0) {
 
   function tryCast(world: World, me: Unit, target: Unit) {
     const d = dist(me.pos, target.pos);
-    if (world.rng() > s.castChance || (me.dimUntil > world.time && d > DIM_SIGHT)) return;
+    if (world.rng() > s.castChance || (me.dimUntil > world.time && d > me.dimTo)) return;
     const key = champion(me.champion!).think(world, me, target, d);
     if (!key || !canCast(world, me, key)) return;
     // aims where a walking target will be
+    const spot = champion(me.champion!).point?.(world, me, target, key);
+    if (spot) { cast(world, me, key, spot); return; }
     const off = () => (world.rng() - 0.5) * 2 * s.miss, ahead = target.moving ? speedOf(world, target) * s.lead : 0;
     cast(world, me, key, { x: target.pos.x + Math.cos(target.facing) * ahead + off(), z: target.pos.z + Math.sin(target.facing) * ahead + off() });
   }

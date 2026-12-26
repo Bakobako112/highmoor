@@ -66,6 +66,14 @@ export function slide(from: number, to: number, volume: number, seconds: number,
 }
 
 export const sound = {
+  growl: () => { slide(95, 58, 0.5, 0.9, "sawtooth", 260); noiseHit(260, 0.5, 0.8, "bandpass", 0.7); slide(130, 72, 0.25, 0.7, "sawtooth", 400); },
+  rake: (second: boolean) => { noiseHit(second ? 2300 : 3000, 0.4, 0.14, "bandpass", 0.35); noiseHit(700, 0.35, 0.16, "bandpass", 0.5); if (second) slide(420, 160, 0.14, 0.14, "sawtooth"); },
+  leap: () => { noiseHit(520, 0.35, 0.32, "bandpass", 2.6); },
+  pounce: () => { noiseHit(240, 0.8, 0.25, "lowpass", 0.4); noiseHit(2600, 0.4, 0.16, "bandpass", 0.35); slide(210, 90, 0.35, 0.25, "sawtooth", 500); },
+  nightstep: () => { noiseHit(340, 0.4, 0.9, "bandpass", 0.35); slide(190, 60, 0.18, 0.8, "sine"); },
+  grab: () => { noiseHit(1700, 0.35, 0.07); noiseHit(420, 0.5, 0.14); setTimeout(() => noiseHit(2300, 0.12, 0.2, "bandpass", 0.6), 60); },
+  hunt: () => { [73, 73, 98].forEach((f, i) => setTimeout(() => { bell(f, 0.5, 1.5); noiseHit(150, 0.8, 0.25, "lowpass", 0.5); }, i * 190)); setTimeout(() => { slide(300, 460, 0.16, 0.5, "triangle"); setTimeout(() => slide(460, 330, 0.16, 0.9, "triangle"), 460); }, 420); },
+  heartbeat: () => { noiseHit(90, 0.7, 0.12, "lowpass", 0.6); setTimeout(() => noiseHit(80, 0.5, 0.14, "lowpass", 0.6), 150); },
   entrance: () => { [523, 659, 784, 1047, 1319].forEach((f, i) => setTimeout(() => bell(f, 0.12, 1.6), i * 75)); noiseHit(5200, 0.1, 0.5, "bandpass", 2); },
   heel: () => { bell(2093, 0.12, 0.9); bell(3136, 0.06, 0.7); noiseHit(1700, 0.3, 0.4, "bandpass", 2.4); },
   powder: () => { noiseHit(2600, 0.22, 0.3, "bandpass", 0.5); [1175, 1568, 1976].forEach((f, i) => setTimeout(() => bell(f, 0.09, 1), 60 + i * 70)); },

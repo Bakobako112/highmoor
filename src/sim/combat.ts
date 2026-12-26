@@ -1,6 +1,7 @@
+import { caught, hunting, smell, STALK } from "./champions/marten";
 import { GOWN, VANITY } from "./champions/tiffany";
 import { CROWN, CUP, FOX, has, HOOK, KIND, MAUL, MIRROR, NETTLE, RIBBON, SICKLE, STONE, THIRD, THORNS } from "./items";
-import { dist } from "./map";
+import { dist, stoneBetween } from "./map";
 import { type Blessing, type DamageKind, type Growth, HARM, type Projectile, type Unit, type Vec, type Via, type World } from "./types";
 
 export const MAX_LEVEL = 8;
@@ -8,7 +9,7 @@ export const R_LEVEL = 3;
 export const xpFor = (level: number) => 70 + level * 45;
 
 export const byId = (world: World, id: number) => world.units.find((u) => u.id === id);
-export const enemiesOf = (world: World, unit: { team: number }) => world.units.filter((u) => !u.dead && u.team !== unit.team);
+export const enemiesOf = (world: World, unit: { team: number }) => world.units.filter((u) => !u.dead && u.team !== unit.team && u.awayUntil <= world.time);
 export const near = (world: World, unit: { team: number }, pos: Vec, radius: number) =>
   enemiesOf(world, unit).filter((u) => dist(u.pos, pos) <= radius + u.radius);
 
@@ -18,7 +19,17 @@ export const BURN_LOW = 900;
 // a hidden champion is only seen up close, a dimmed one only sees what is close
 export const HIDE_RANGE = 4;
 export const DIM_SIGHT = 5;
-export const canSee = (world: World, unit: { pos: Vec }, target: Unit) => target.hiddenUntil <= world.time || dist(unit.pos, target.pos) <= HIDE_RANGE + target.radius;
+export const HEATHER_SIGHT = 2.4;
+export function canSee(world: World, unit: Unit, target: Unit) {
+  const now = world.time, d = dist(unit.pos, target.pos) - target.radius, hunt = hunting(world, unit);
+  if (hunt?.prey === target.id) return true;
+  if (target.hiddenUntil > now && d > (target.champion === "marten" && stoneBetween(unit.pos, target.pos) ? STALK.behindStone : HIDE_RANGE)) return false;
+  if (target.brush < 0 || target.loudUntil > now || d <= HEATHER_SIGHT || target.brush === unit.brush || (hunt && d < 14)) return true;
+  // a friend in there tells the others
+  return world.units.some((u) => u.team === unit.team && !u.dead && (u.brush === target.brush || dist(u.pos, target.pos) <= HEATHER_SIGHT + target.radius));
+}
+/** Seen, and not up on a stone or gone. */
+export const canTarget = (world: World, unit: Unit, target: Unit) => !target.cling && target.awayUntil <= world.time && canSee(world, unit, target);
 
 export function later(world: World, seconds: number, run: (world: World) => void) {
   world.timers.push({ at: world.time + seconds, run });
@@ -96,7 +107,7 @@ export function dash(world: World, unit: Unit, to: Vec, speed: number) {
 }
 
 // what a spell looks like on its way back, if it wasn't something that flies
-const ECHO: Record<string, Projectile["look"]> = { alina: "star", zella: "crescent", jessie: "werewolf", wanderer: "miracle", maren: "ember", oru: "toll", mimi: "paw", laura: "lance", tiffany: "heel" };
+const ECHO: Record<string, Projectile["look"]> = { alina: "star", zella: "crescent", jessie: "werewolf", wanderer: "miracle", maren: "ember", oru: "toll", mimi: "paw", laura: "lance", tiffany: "heel", marten: "claws" };
 const ECHO_PART = 0.7;
 
 /** Rainbow Ruff: true if this spell did nothing, because the target's shield took it. */
@@ -148,7 +159,7 @@ export const resist = (target: Unit, kind: DamageKind) => (kind === "true" ? 1 :
 export const softer = (world: World, target: Unit) => (target.motion.calmUntil > world.time ? 1 - target.motion.less : 1) * (target.gown.until > world.time ? 1 - GOWN.less : 1);
 
 export function hurt(world: World, source: Unit, target: Unit, amount: number, big = false, kind: DamageKind = "physical", via: Via = "extra") {
-  if (target.dead || world.winner !== null) return;
+  if (target.dead || world.winner !== null || target.awayUntil > world.time) return;
   if (target.aside?.at === world.time && target.aside.from === source.id && via !== "attack") return;
   if ((via === "basic" || via === "ult") && target.ruffUntil > world.time && turnAside(world, source, target, amount, kind)) return;
   const duel = source.kind === "champion" && target.kind === "champion" && source.team !== target.team;
@@ -196,6 +207,7 @@ export function hurt(world: World, source: Unit, target: Unit, amount: number, b
   if (target.hp <= 0) die(world, target, source);
   if (source.items.length || target.items.length) useItems(world, source, target, left, kind, via, duel);
   if (via !== "extra" && target.kind === "champion" && target.team !== source.team) useBlessings(world, source, target, via);
+  if (duel && source.champion === "marten" && !target.dead) smell(world, source, target);
 }
 
 function useItems(world: World, source: Unit, target: Unit, dealt: number, kind: DamageKind, via: Via, duel: boolean) {
@@ -231,7 +243,8 @@ function die(world: World, unit: Unit, killer: Unit) {
   unit.diedAt = world.time;
   unit.garden.until = 0;
   unit.casting = unit.windup = unit.dash = unit.burn = unit.starburn = unit.mark = unit.scorch = unit.gloom = unit.eclipsed = unit.shadow = unit.dragonfire = unit.haunted = unit.guard = unit.foxfire = unit.vulnerable = unit.sheer = unit.drag = unit.crimson = null;
-  unit.gown.until = unit.rhythm = 0;
+  unit.gown.until = unit.rhythm = unit.rake = unit.stalk = unit.awayUntil = 0;
+  unit.cling = unit.prowl = null;
   unit.ruffUntil = unit.dreamUntil = unit.overdrive.until = 0;
   unit.paws = { target: 0, count: 0 };
   unit.ap -= unit.motion.ap;
@@ -260,7 +273,7 @@ function die(world: World, unit: Unit, killer: Unit) {
   if (unit.kind === "champion") {
     unit.deaths++;
     unit.respawnAt = world.time + 5 + unit.level * 1.5;
-    if (won) { killer.kills++; gainGold(killer, 220); }
+    if (won) { killer.kills++; gainGold(killer, 220); if (killer.champion === "marten") caught(world, killer, unit); }
     for (const u of helpers) if (u !== killer) { u.assists++; gainGold(u, 110); }
     for (const u of new Set(won ? [killer, ...helpers] : helpers)) {
       for (const b of u.blessings) if (b.until > world.time) b.onTakedown?.(world, u);

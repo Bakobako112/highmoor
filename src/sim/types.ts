@@ -111,6 +111,20 @@ export type Unit = {
   revealedUntil: number;
   // cannot see far until then
   dimUntil: number;
+  // how far they still see
+  dimTo: number;
+  // which patch of tall heather they stand in, -1 for none, and until when everybody noticed them anyway
+  brush: number;
+  loudUntil: number;
+  // Marten: who he smells and how many Hunts are on them, his second claw, his lunge, the stone he holds on to, his prey
+  hunted: { target: number; count: number; until: number; marked: number };
+  rake: number;
+  stalk: number;
+  deeper: number;
+  cling: { stone: number; angle: number; until: number; hops: number } | null;
+  prowl: { prey: number; rank: number; until: number; ping: number; done: boolean; again: number; used: boolean } | null;
+  // nothing can touch them until then
+  awayUntil: number;
   blessings: Blessing[];
   // Jessie: the dragon's fire, her bats, her guard of beasts, and when she is human again
   dragonfire: Burn | null;
@@ -172,7 +186,7 @@ export type Unit = {
 
 export type Projectile = {
   id: number;
-  look: "ember" | "spark" | "toll" | "bolt" | "star" | "crescent" | "sun" | "moon" | "werewolf" | "beast" | "spirit" | "miracle" | "petal" | "paw" | "pawshot" | "lance" | "ringlet" | "heel" | "pin";
+  look: "ember" | "spark" | "toll" | "bolt" | "star" | "crescent" | "sun" | "moon" | "werewolf" | "beast" | "spirit" | "miracle" | "petal" | "paw" | "pawshot" | "lance" | "ringlet" | "heel" | "pin" | "claws";
   team: Team;
   owner: number;
   pos: Vec;
@@ -275,6 +289,16 @@ export type GameEvent =
   | { type: "storm"; pos: Vec; radius: number; seconds: number; grand: boolean }
   | { type: "venue"; pos: Vec; radius: number; seconds: number }
   | { type: "dress"; look: number; pos: Vec; target: number; time: number }
+  | { type: "scent"; unit: number; target: number }
+  | { type: "pounce" | "slam"; unit: number; target: number }
+  | { type: "rake"; unit: number; way: Vec; second: boolean }
+  | { type: "leap"; unit: number; to: Vec; wall: boolean; seconds: number }
+  | { type: "cling" | "nightstep" | "deeper" | "continues"; unit: number }
+  | { type: "lunge"; unit: number; target: number; behind: boolean }
+  | { type: "hunt"; unit: number; target: number; seconds: number }
+  | { type: "footprint"; unit: number; target: number }
+  | { type: "flurry"; unit: number; target: number; seconds: number }
+  | { type: "claw"; unit: number; target: number; last: boolean }
   | { type: "bought" | "sold"; unit: number; item: string }
   | { type: "blocked"; unit: number }
   | { type: "braced"; unit: number }

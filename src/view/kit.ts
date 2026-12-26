@@ -113,6 +113,10 @@ export type Pose = {
   // Mimi: her cannon runs wild, and she is dreaming
   wild?: boolean;
   dream?: boolean;
+  // Marten: low in the dark, up on a stone, or all over somebody
+  stalk?: boolean;
+  cling?: boolean;
+  flurry?: boolean;
   // champion screen: look at the camera
   portrait?: boolean;
 };

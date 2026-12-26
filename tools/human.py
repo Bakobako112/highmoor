@@ -165,7 +165,9 @@ def add(name, m, material):
     meshes.append({"name": name, "primitives": [{"material": len(materials) - 1, "indices": accessor(m["f"].astype("<u4").reshape(-1), "SCALAR", 5125, 34963),
         "attributes": {"POSITION": accessor(p, "VEC3", 5126, 34962, True), "NORMAL": accessor(m["n"].astype("<f4"), "VEC3", 5126, 34962), "TEXCOORD_0": accessor(m["t"].astype("<f4"), "VEC2", 5126, 34962),
                        "JOINTS_0": accessor(top.astype("<u2"), "VEC4", 5123, 34962), "WEIGHTS_0": accessor(w.astype("<f4"), "VEC4", 5126, 34962),
-                       **({"COLOR_0": accessor(np.clip(m["c"], 0, 1).astype("<f4"), "VEC3", 5126, 34962)} if "c" in m else {})}}]})
+                       **({"COLOR_0": accessor(np.clip(m["c"], 0, 1).astype("<f4"), "VEC3", 5126, 34962)} if "c" in m else {}),
+                       # which way the fur lies, and how long it is
+                       **({"_FUR": accessor(np.clip(m["fur"], -1, 1).astype("<f4"), "VEC4", 5126, 34962)} if "fur" in m else {})}}]})
     nodes.append({"name": name, "mesh": len(meshes) - 1, "skin": 0})
 
 exec(open(os.path.join(os.path.dirname(__file__), "wardrobe.py")).read())

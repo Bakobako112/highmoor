@@ -1,6 +1,6 @@
 import { abilityNow, bonusDamage, champion } from "../sim/champions";
 import { canSee, R_LEVEL, xpFor } from "../sim/combat";
-import { HALF_LENGTH, HALF_WIDTH, laneZ, STONES } from "../sim/map";
+import { HALF_LENGTH, HALF_WIDTH, HEATHER, laneZ, STONES } from "../sim/map";
 import { KEYS, type Key, type Unit, type World } from "../sim/types";
 import { cooldownOf, costOf, fireOf, heroesOf, unlocked } from "../sim/world";
 import { G } from "./glyphs";
@@ -58,6 +58,8 @@ export function createHud(world: World, me: Unit, onCast: (key: Key) => void) {
     m.clearRect(0, 0, 260, 118);
     m.fillStyle = "#0c0716d9"; m.fill(ground);
     m.lineCap = "round"; m.strokeStyle = "#ffffff26"; m.lineWidth = 9; m.stroke(road);
+    m.fillStyle = "#ffffff38";
+    m.fillStyle = "#b98ae066"; for (const h of HEATHER) { m.beginPath(); m.ellipse(...at(h.x, h.z), 6, 4.5, 0, 0, 7); m.fill(); }
     m.fillStyle = "#ffffff38";
     for (const s of STONES) { m.beginPath(); m.arc(...at(s.x, s.z), 2, 0, 7); m.fill(); }
     const seen = world.units.filter((u) => !u.dead && (u.team === 0 || canSee(world, me, u)));
@@ -121,10 +123,9 @@ export function createHud(world: World, me: Unit, onCast: (key: Key) => void) {
       if (me.phase) for (const el of twoHalves) el.dataset.half = me.dualUntil > world.time ? "both" : me.phase;
       const dragon = me.dragonUntil > world.time;
       hp.classList.toggle("dragon", dragon);
-      slots.r.classList.toggle("again", dragon);
       for (const k of KEYS) {
         const again = !me.dead && (c.abilities[k].again?.ready(world, me) ?? false), slot = slots[k];
-        if (k !== "r") slot.classList.toggle("again", again);
+        slot.classList.toggle("again", again || (k === "r" && dragon));
         const left = me.cooldowns[k] - world.time, wait = slot.querySelector<HTMLElement>(".wait")!;
         wait.hidden = left <= 0 || again;
         if (dragon && k === "r") { wait.style.setProperty("--done", `${((me.dragonUntil - world.time) / 12) * 100}%`); text(wait, String(Math.ceil(me.dragonUntil - world.time))); }

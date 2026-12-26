@@ -1,12 +1,13 @@
 import { abilityNow, champion } from "./champions";
 import { BETRAYAL_RANGE } from "./champions/alina";
 import { DRAGON_SPEED, GUARD_MANA } from "./champions/jessie";
+import { chaseAttack, chaseReach, chaseSpeed, prowl } from "./champions/marten";
 import { PET, petBite } from "./champions/mimi";
 import { feelMotion } from "./champions/laura";
 import { FLOWER_REACH, GARDEN_SPEED } from "./champions/wanderer";
-import { byId, canSee, dash, DIM_SIGHT, enemiesOf, gainGold, gainXp, hurt, near, R_LEVEL, settle, softer, stun, wasTurned } from "./combat";
+import { byId, canSee, canTarget, dash, DIM_SIGHT, enemiesOf, gainGold, gainXp, hurt, near, R_LEVEL, settle, softer, stun, wasTurned } from "./combat";
 import { BELL, FOG, has, START_GOLD } from "./items";
-import { direction, dist, HEARTH, HEARTH_RADIUS, keepInside, laneZ, WATCHFIRE } from "./map";
+import { direction, dist, HEARTH, HEARTH_RADIUS, heatherAt, keepInside, laneZ, STONES, WATCHFIRE } from "./map";
 import { atHome } from "./shop";
 import { KEYS, type Key, type Team, type Unit, type UnitKind, type Vec, type World } from "./types";
 
@@ -31,7 +32,8 @@ function makeUnit(world: World, kind: UnitKind, team: Team, pos: Vec, stats: Par
     quick: 0, usesMana: (stats.maxMana ?? 0) > 0, gold: 0, earned: 0, items: [], itemReady: {}, foxfire: null, nettleUntil: 0, crown: 0, strikes: 0, hurtAt: -99,
     order: { type: "idle" }, nextAttack: 0, windup: null, casting: null, cooldowns: { q: 0, w: 0, e: 0, r: 0 },
     slow: { amount: 0, until: 0 }, haste: { amount: 0, until: 0 }, steadyUntil: 0, stunUntil: 0, dash: null, burn: null, starburn: null,
-    phase: null, scorch: null, gloom: null, eclipsed: null, dualUntil: 0, longUntil: 0, shadow: null, hiddenUntil: 0, revealedUntil: 0, dimUntil: 0,
+    phase: null, scorch: null, gloom: null, eclipsed: null, dualUntil: 0, longUntil: 0, shadow: null, hiddenUntil: 0, revealedUntil: 0, dimUntil: 0, dimTo: DIM_SIGHT, brush: -1, loudUntil: 0,
+    hunted: { target: 0, count: 0, until: 0, marked: 0 }, rake: 0, stalk: 0, deeper: 0, cling: null, prowl: null, awayUntil: 0,
     dragonfire: null, haunted: null, biteReady: 0, guard: null, dragonUntil: 0,
     fragments: { count: 0, restore: 0, ready: 0 }, garden: { power: 0, until: 0 }, diedAt: -99, paws: { target: 0, count: 0 }, overdrive: { amount: 0, until: 0 }, ruffUntil: 0, dreamUntil: 0, vulnerable: null, petStun: 0, aside: null, rootUntil: 0, airUntil: 0, gown: { until: 0, ready: 0 }, rhythm: 0, sheer: null, drag: null, crimson: null, motion: { ap: 0, powerUntil: 0, less: 0, calmUntil: 0, ready: new Map(), seen: new Map() },
     blessings: [], mark: null, frenzy: { amount: 0, until: 0 }, bewitched: { by: 0, until: 0 }, feast: { total: 0, stacks: 0, until: 0 },
@@ -95,7 +97,7 @@ const again = (world: World, unit: Unit, key: Key) => champion(unit.champion!).a
 
 export function canCast(world: World, unit: Unit, key: Key) {
   const paid = again(world, unit, key) || (unit.cooldowns[key] <= world.time && unit.mana >= costOf(unit, key));
-  return !unit.dead && world.winner === null && unlocked(unit, key) && paid && unit.dragonUntil <= world.time && unit.stunUntil <= world.time && !unit.casting && !unit.dash;
+  return !unit.dead && world.winner === null && unlocked(unit, key) && paid && unit.dragonUntil <= world.time && unit.stunUntil <= world.time && unit.awayUntil <= world.time && !unit.casting && !unit.dash && (!unit.cling || key === "e");
 }
 
 export function cast(world: World, unit: Unit, key: Key, aim: Vec): boolean {
@@ -103,10 +105,11 @@ export function cast(world: World, unit: Unit, key: Key, aim: Vec): boolean {
   const ability = abilityNow(world, unit, key), mode = unit.phase ? (unit.dualUntil > world.time ? "both" as const : unit.phase) : undefined;
   if (again(world, unit, key)) {
     world.events.push({ type: "cast", unit: unit.id, key, aim: { ...aim }, mode, again: true });
-    ability.again!.fire(world, unit);
+    ability.again!.fire(world, unit, aim);
     return true;
   }
   unit.hiddenUntil = 0;
+  unit.loudUntil = world.time + 1.2;
   unit.mana -= costOf(unit, key);
   unit.cooldowns[key] = world.time + cooldownOf(unit, key);
   if (dist(unit.pos, aim) > 0.1 && (ability.aim.shape === "line" || ability.aim.shape === "circle")) {
@@ -132,6 +135,11 @@ export function step(world: World, dt: number) {
   world.timers = world.timers.filter((t) => t.at > world.time);
   for (const t of due) { t.run(world); settle(world); }
 
+  for (const unit of world.units) if (unit.kind === "champion") {
+    const before = unit.brush;
+    unit.brush = unit.dead ? -1 : heatherAt(unit.pos);
+    if (unit.champion === "marten") { prowl(world, unit, dt, before); settle(world); }
+  }
   for (const unit of world.units) {
     if (unit.dead) { if (unit.kind === "champion" && world.time >= unit.respawnAt) respawn(world, unit); continue; }
     if (unit.kind === "lantern") lanternBrain(world, unit);
@@ -186,7 +194,7 @@ function closest(unit: { pos: Vec }, list: Unit[]): Unit | undefined {
 }
 
 function lanternBrain(world: World, unit: Unit) {
-  const seen = near(world, unit, unit.pos, 7.5).filter((u) => canSee(world, unit, u));
+  const seen = near(world, unit, unit.pos, 7.5).filter((u) => canTarget(world, unit, u));
   const target = closest(unit, seen.filter((u) => u.kind === "lantern")) ?? closest(unit, seen.filter((u) => u.kind === "watchfire")) ?? closest(unit, seen);
   if (target) { attack(world, unit, target); return; }
   const side = unit.team === 0 ? 1 : -1;
@@ -196,7 +204,7 @@ function lanternBrain(world: World, unit: Unit) {
 }
 
 function fireBrain(world: World, unit: Unit) {
-  const inRange = near(world, unit, unit.pos, unit.range).filter((u) => canSee(world, unit, u));
+  const inRange = near(world, unit, unit.pos, unit.range).filter((u) => canTarget(world, unit, u));
   // protects its champion first
   const bully = inRange.find((u) => u.kind === "champion" && world.time - u.lastHitChampionAt < 1.5);
   const target = bully ?? closest(unit, inRange.filter((u) => u.kind === "lantern")) ?? closest(unit, inRange);
@@ -206,12 +214,12 @@ function fireBrain(world: World, unit: Unit) {
 export function speedOf(world: World, unit: Unit) {
   const slowed = unit.slow.until > world.time ? unit.slow.amount : 0;
   const hasted = unit.haste.until > world.time ? unit.haste.amount : 0;
-  return unit.speed * (1 - slowed) * (1 + hasted + (unit.guard?.speed ?? 0) + (unit.garden.until > world.time ? GARDEN_SPEED : 0) + (unit.dragonUntil > world.time ? DRAGON_SPEED : 0));
+  return unit.speed * (1 - slowed) * (1 + hasted + (unit.guard?.speed ?? 0) + (unit.garden.until > world.time ? GARDEN_SPEED : 0) + (unit.dragonUntil > world.time ? DRAGON_SPEED : 0) + (unit.champion === "marten" ? chaseSpeed(world, unit) : 0));
 }
 
 export function attackTime(world: World, unit: Unit) {
   const rung = world.units.some((u) => u.kind === "champion" && u.team !== unit.team && !u.dead && has(u, "bell") && dist(u.pos, unit.pos) <= BELL.range);
-  return unit.attackEvery / (1 + unit.attackSpeed + (unit.frenzy.until > world.time ? unit.frenzy.amount : 0) + (unit.overdrive.until > world.time ? unit.overdrive.amount : 0)) / (rung ? 1 - BELL.slower : 1) / (1 - (unit.drag?.amount ?? 0));
+  return unit.attackEvery / (1 + unit.attackSpeed + (unit.frenzy.until > world.time ? unit.frenzy.amount : 0) + (unit.overdrive.until > world.time ? unit.overdrive.amount : 0) + (unit.champion === "marten" ? chaseAttack(world, unit) : 0)) / (rung ? 1 - BELL.slower : 1) / (1 - (unit.drag?.amount ?? 0));
 }
 
 /** Who a bewitched champion hits instead: the closest friend, if one is near. */
@@ -272,6 +280,8 @@ function updateUnit(world: World, unit: Unit, dt: number) {
     if (world.time >= unit.dash.until) unit.dash = null;
     return;
   }
+  if (unit.awayUntil > world.time) return;
+  if (unit.cling) { climb(world, unit, dt); return; }
   if (unit.stunUntil > world.time) return;
   if (unit.casting) {
     if (world.time < unit.casting.at) return;
@@ -284,7 +294,7 @@ function updateUnit(world: World, unit: Unit, dt: number) {
     if (world.time < unit.windup.at) return;
     const target = byId(world, unit.windup.target);
     unit.windup = null;
-    if (target && !target.dead && canSee(world, unit, target) && dist(unit.pos, target.pos) < unit.range + target.radius + unit.radius + 1.2) land(world, unit, target);
+    if (target && !target.dead && canTarget(world, unit, target) && dist(unit.pos, target.pos) < unit.range + target.radius + unit.radius + 1.2 + (unit.champion === "marten" ? chaseReach(world, unit, target) : 0)) land(world, unit, target);
     return;
   }
 
@@ -299,18 +309,33 @@ function updateUnit(world: World, unit: Unit, dt: number) {
   if (order.type === "move") walk(world, unit, order.to, dt);
   if (order.type === "attack") {
     let target = byId(world, order.target);
-    if (!target || target.dead || !canSee(world, unit, target)) { unit.order = { type: "idle" }; return; }
+    if (!target || target.dead || !canTarget(world, unit, target)) { unit.order = { type: "idle" }; return; }
     if (target.kind === "champion") target = betrayed(world, unit) ?? target;
-    const reach = (unit.dimUntil > world.time ? Math.min(unit.range, DIM_SIGHT) : unit.range) + target.radius + (unit.ranged ? 0 : unit.radius);
+    const reach = (unit.dimUntil > world.time ? Math.min(unit.range, unit.dimTo) : unit.range) + target.radius + (unit.ranged ? 0 : unit.radius) + (unit.champion === "marten" ? chaseReach(world, unit, target) : 0);
     if (dist(unit.pos, target.pos) > reach) { if (unit.speed > 0) walk(world, unit, target.pos, dt); return; }
     face(unit, target.pos);
     if (world.time < unit.nextAttack) return;
     const every = attackTime(world, unit);
     unit.hiddenUntil = 0;
+    unit.loudUntil = world.time + 1.2;
     unit.nextAttack = world.time + every;
     unit.windup = { target: target.id, at: world.time + every * 0.22 };
     world.events.push({ type: "swing", unit: unit.id });
   }
+}
+
+/** Holding on to a standing stone: he can climb around it, and falls off if somebody stuns him. */
+function climb(world: World, unit: Unit, dt: number) {
+  const c = unit.cling!, s = STONES[c.stone], r = s.r + unit.radius;
+  if (c.until <= world.time || unit.stunUntil > world.time) { unit.cling = null; return; }
+  const to = unit.order.type === "move" ? unit.order.to : unit.order.type === "attack" ? byId(world, unit.order.target)?.pos : undefined;
+  if (to) {
+    const turn = Math.atan2(Math.sin(Math.atan2(to.z - s.z, to.x - s.x) - c.angle), Math.cos(Math.atan2(to.z - s.z, to.x - s.x) - c.angle)), step = (speedOf(world, unit) * dt) / r;
+    c.angle += Math.max(-step, Math.min(step, turn));
+    unit.moving = Math.abs(turn) > step;
+  }
+  unit.pos = { x: s.x + Math.cos(c.angle) * r, z: s.z + Math.sin(c.angle) * r };
+  unit.facing = c.angle;
 }
 
 function face(unit: Unit, to: Vec) {
@@ -464,7 +489,7 @@ function updatePets(world: World, dt: number) {
 }
 
 function pushApart(world: World) {
-  const list = world.units.filter((u) => !u.dead && !u.dash && u.dragonUntil <= world.time);
+  const list = world.units.filter((u) => !u.dead && !u.dash && !u.cling && u.awayUntil <= world.time && u.dragonUntil <= world.time);
   for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
     const a = list[i], b = list[j];
     const min = (a.radius + b.radius) * 0.9, d = dist(a.pos, b.pos);

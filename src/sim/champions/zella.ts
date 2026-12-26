@@ -1,5 +1,5 @@
 import type { Champion } from ".";
-import { enemiesOf, hurt, later, near, slow, wasTurned } from "../combat";
+import { DIM_SIGHT, enemiesOf, hurt, later, near, slow, wasTurned } from "../combat";
 import { clampTo, direction, dist } from "../map";
 import type { Phase, Unit, Vec, World } from "../types";
 import { byLevel, lastRank, n, rank } from "./numbers";
@@ -89,7 +89,7 @@ export const zella: Champion = {
     "She would do it again. One hand burns, the other one freezes, and when she brings them together the whole moor looks up.",
   ],
   stats: { maxHp: 624, damage: 51, range: 7.7, attackEvery: 1.6, speed: 6.1, armor: 24, magicResist: 30, hpRegen: 5.5, maxMana: 460, manaRegen: 9, radius: 0.75, ranged: true },
-  growth: { maxHp: 114, maxMana: 46, hpRegen: 0.55, manaRegen: 0.9, damage: 3, attackSpeed: 0.02, armor: 4.5, magicResist: 1.3, ap: 8 },
+  growth: { maxHp: 118, maxMana: 46, hpRegen: 0.55, manaRegen: 0.9, damage: 3, attackSpeed: 0.02, armor: 4.5, magicResist: 1.3, ap: 8 },
   passive: { name: "Opposition", text: "Every spell switches her between sun and moon. Hit an enemy with both within 4 seconds and an Eclipse strikes them." },
   abilities: {
     q: {
@@ -127,7 +127,7 @@ export const zella: Champion = {
               else {
                 touch(w, unit, u, half, MOONFALL.hit[k] + unit.ap * MOONFALL.ap);
                 slow(w, u, MOONFALL.slow, 1.5);
-                if (u.kind === "champion" && !u.dead) u.dimUntil = w.time + MOONFALL.dim;
+                if (u.kind === "champion" && !u.dead) { u.dimUntil = w.time + MOONFALL.dim; u.dimTo = DIM_SIGHT; }
               }
             }
           });
