@@ -36,7 +36,6 @@ export const wanderer: Champion = {
   kind: "human",
   role: "Support",
   splash: "art/wanderer/splash.webp",
-  splashShift: true,
   lore: [
     "Lucia remembers her name and nothing else. Nobody on the moor knows where she came from, and neither does she, so people call her the Little Wanderer.",
     "She never forgot how to mend things. A sparrow with a broken wing, a dead garden, a soldier who had already said goodbye. She holds them for a while, and they get up again.",

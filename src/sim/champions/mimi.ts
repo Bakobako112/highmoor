@@ -36,8 +36,6 @@ export const mimi: Champion = {
   kind: "human",
   role: "Marksman",
   splash: "art/mimi/splash.webp",
-  splashShift: true,
-  splashAt: 73,
   lore: [
     "Mimi Mayhem has never been fully awake. She built her cannon in her sleep, out of a church organ, a music box and every collar she could find.",
     "It doesn't fire bullets. It fires whatever she was dreaming about, and Mimi only ever dreams about cats and dogs.",

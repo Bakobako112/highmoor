@@ -15,8 +15,7 @@
     "balance": "vite-node tests/balance.ts"
   },
   "dependencies": {
-    "@fontsource/alegreya-sans": "^6.0.0",
-    "@fontsource/grenze": "^6.0.0",
+    "@fontsource-variable/archivo": "^6.0.0",
     "three": "^0.188.0"
   },
   "devDependencies": {

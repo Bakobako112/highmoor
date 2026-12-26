@@ -3,67 +3,81 @@
 <head>
 <meta charset="utf-8">
 <title>Highmoor arena</title>
-<meta name="claude:search" content="Highmoor, an original 3D battle arena game in the browser (MOBA style). Pick a champion: Mimi Mayhem the Dreamy Gunner, who fires giant kitten paws, turns spells around with a rainbow and dreams up cats and dogs, Lucia the Little Wanderer, a child who heals friends, grows gardens and brings the fallen back with a tree of life, Jessie the Beast Caller, who sends spirit wolves, a werewolf and bats and turns into a dragon, Zella the Eclipse Accomplice, a mage who switches between sun and moon and darkens the moor with a total eclipse, Alina the Star Baroness, a mage who rains stars and shields friends, Maren the Lamplighter with a burning pole, or Oru, a stone giant with a bell in its chest. Two against two with the computer, each with a passive and Q W E R. Lead walking lanterns down the road and put out the other side's watchfire. Spend gold in the shop on 27 items: parts build into lanterns, blades, coats, bells and boots. Dusk moorland with heather, standing stones and mist.">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M14 3h4v4c6 1 8 6 8 12 0 5 1 6 3 8H3c2-2 3-3 3-8C6 13 8 8 14 7z' fill='%23e0a32e'/></svg>">
+<meta name="claude:search" content="Highmoor, an original 3D battle arena game in the browser (MOBA style), two against two with the computer. Pick one of seven champions, such as Mimi the Dreamy Gunner, Lucia the Little Wanderer or Jessie the Beast Caller, on a full-screen art page in that champion's colours. Each has a passive and Q W E R. Lead walking lanterns down the road, spend gold in the shop on 27 items, and put out the other side's watchfire. Dusk moorland with heather and standing stones, with a bold modern look.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M8 2h24l-8 28H0z' fill='%23ff86c8'/><path d='M11 8h5l-1.600 6h4l1.600-6h5l-4.300 16h-5l1.700-6h-4l-1.700 6h-5z' fill='%231a0f2e'/></svg>">
 </head>
 <body>
 <canvas id="view" aria-label="The moor"></canvas>
 <canvas id="overlay" aria-hidden="true"></canvas>
-<div id="splash-back" aria-hidden="true" hidden></div>
-<img id="splash" alt="" hidden>
 <div id="dim" aria-hidden="true"></div>
 
 <section id="select" aria-label="Choose your champion">
-  <h1>Highmoor</h1>
-  <div class="who"><p id="role"></p><h2 id="name"></h2><p id="title"></p><div id="lore"></div><button id="look" hidden></button></div>
-  <ul class="kit" id="kit"></ul>
-  <div class="bar">
+  <div id="art" aria-hidden="true"><img id="splash" alt="" hidden></div>
+  <header class="top">
+    <h1>Highmoor</h1>
+    <div class="tools"><div class="seg" id="look" role="group" aria-label="Show"><button data-as="art">Art</button><button data-as="model">3D</button></div><button class="round" data-mute aria-label="Sound"></button></div>
+  </header>
+  <div class="hero">
+    <p id="role"></p>
+    <h2 id="name"></h2>
+    <p id="title"></p>
+    <div class="seg" id="tabs" role="group" aria-label="About"><button data-tab="kit" aria-pressed="true">Abilities</button><button data-tab="lore" aria-pressed="false">Story</button></div>
+    <div id="kit"><div id="keys" role="group" aria-label="Abilities"></div><div id="spell"></div></div>
+    <div id="lore" hidden></div>
+  </div>
+  <footer class="dock">
     <div id="picks" role="group" aria-label="Champions"></div>
     <div class="go">
-      <fieldset id="skill"><legend>Opponents</legend>
+      <fieldset id="skill" class="seg"><legend>Opponents</legend>
         <label><input type="radio" name="skill" value="calm" checked><span>Calm</span></label>
         <label><input type="radio" name="skill" value="fierce"><span>Fierce</span></label>
       </fieldset>
-      <button id="start" class="main" disabled>Lighting the lamps…</button>
+      <button id="start" class="main" disabled><i></i><span>Loading</span></button>
     </div>
-  </div>
+  </footer>
 </section>
 
 <div id="hud" hidden>
-  <div class="score"><span id="ours" title="Your watchfire"><i></i></span><b id="k0">0</b><time id="clock">0:00</time><b id="k1">0</b><span id="theirs" title="Their watchfire"><i></i></span></div>
+  <div class="score">
+    <div class="side us"><div class="faces" id="team0"></div><b id="k0">0</b></div>
+    <div class="middle-time"><time id="clock">0:00</time><div class="fires"><span title="Your watchfire"><i id="ours"></i></span><span title="Their watchfire"><i id="theirs"></i></span></div></div>
+    <div class="side them"><b id="k1">0</b><div class="faces" id="team1"></div></div>
+  </div>
+  <ol id="feed"></ol>
   <p id="say" role="status"></p>
   <p id="hint"></p>
+  <div id="down" hidden><span>Back in</span><b></b></div>
   <div class="deck">
-    <div class="level" id="level" aria-label="Level">1</div>
-    <div class="middle">
+    <div class="stats" id="numbers"></div>
+    <div class="me"><img id="face" alt=""><b id="level" aria-label="Level">1</b></div>
+    <div class="core">
       <div class="slots" id="slots"></div>
-      <div class="hp" id="hp"><i class="fill"></i><i class="shield"></i><span></span></div>
+      <div class="hp" id="hp"><i class="ghost"></i><i class="fill"></i><i class="shield"></i><span></span></div>
       <div class="hp mana" id="mana" hidden><i class="fill"></i><span></span></div>
-      <div class="xp" id="xp"><i></i></div>
-      <div class="numbers" id="numbers"></div>
     </div>
-    <div class="bag"><div id="items" aria-label="Your items"></div><button id="shop-open" aria-expanded="false" aria-controls="shop"><span id="purse" aria-label="Gold">0</span> gold<kbd>P</kbd></button></div>
+    <div class="bag"><div id="items" aria-label="Your items"></div><button id="shop-open" aria-expanded="false" aria-controls="shop"></button></div>
+    <div class="xp" id="xp"><i></i></div>
   </div>
-  <canvas id="map" width="220" height="100" aria-hidden="true"></canvas>
-  <div class="corner"><button id="mute" aria-pressed="false">Sound on</button><button id="pause">Pause</button></div>
+  <canvas id="map" width="520" height="236" aria-hidden="true"></canvas>
+  <div class="corner"><button class="round" data-mute aria-label="Sound"></button><button class="round" id="pause" aria-label="Pause"></button></div>
   <div id="tip" role="tooltip" hidden></div>
   <section id="shop" role="dialog" aria-label="Shop" tabindex="-1" hidden>
-    <header><h2>The pedlar</h2><p><b id="shop-gold">0</b> gold</p><span id="fits" class="soft"></span><label><input type="checkbox" id="auto"><span>Buy for me</span></label><button id="shop-close">Close</button></header>
-    <div class="wares"><div id="shelves"></div><div id="others"></div></div>
+    <header><h2>Shop</h2><p class="purse"><b id="shop-gold">0</b></p><label><input type="checkbox" id="auto"><i></i><span>Buy for me</span></label><button class="round" id="shop-close" aria-label="Close"></button></header>
+    <div class="wares"><h3 id="fits"></h3><div id="track"></div><div id="shelves"></div><h3>Everyone else</h3><div id="others"></div></div>
     <div id="detail"></div>
   </section>
 </div>
 
 <dialog id="menu" aria-labelledby="menu-title">
   <h2 id="menu-title">Paused</h2>
-  <dl><dt>Right-click or tap</dt><dd>Move, or attack what you clicked</dd><dt>Q W E R</dt><dd>Hold to aim, let go to cast</dd><dt>A</dt><dd>Attack the nearest enemy</dd><dt>S</dt><dd>Stop</dd><dt>Mouse wheel</dt><dd>Zoom</dd><dt>P</dt><dd>Shop</dd><dt>M</dt><dd>Sound</dd></dl>
-  <p>Walk beside your lanterns and put out the other watchfire. It barely burns down unless a lantern is close to it. Your hearth heals you, and it is where you spend your gold. You can also shop while you wait to come back.</p>
-  <div class="row"><button id="resume" class="main">Keep playing</button><button id="leave">Leave match</button></div>
+  <div class="stack"><button id="resume" class="main"><i></i><span>Keep playing</span></button><button id="leave">Leave match</button></div>
+  <dl><dt><kbd>Q</kbd><kbd>W</kbd><kbd>E</kbd><kbd>R</kbd></dt><dd>Hold to aim, let go to cast</dd><dt><kbd class="wide">Right-click</kbd></dt><dd>Move or attack</dd><dt><kbd>A</kbd></dt><dd>Attack the nearest enemy</dd><dt><kbd>S</kbd></dt><dd>Stop</dd><dt><kbd>P</kbd></dt><dd>Shop</dd><dt><kbd>M</kbd></dt><dd>Sound</dd></dl>
+  <p>Walk beside your lanterns and put out the other watchfire. It barely burns down unless a lantern is close to it. Your hearth heals you, and it is where you spend your gold.</p>
   <p class="credit">Human model from MakeHuman, movement from CMU motion capture, sky from Poly Haven.</p>
 </dialog>
 
-<section id="end" hidden aria-label="Result"><h2 id="end-title"></h2><p id="end-text"></p><div id="end-stats"></div><div class="row"><button id="again" class="main">Play again</button><button id="change">Change champion</button></div></section>
+<section id="end" hidden aria-label="Result"><div class="result"><h2 id="end-title"></h2><p id="end-text"></p><div id="board"></div><div class="row"><button id="again" class="main"><i></i><span>Play again</span></button><button id="change">Change champion</button></div></div></section>
 <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

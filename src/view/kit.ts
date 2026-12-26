@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
-export const TEAM_COLOR = ["#62e6c8", "#ff9447"] as const;
+export const TEAM_COLOR = ["#35e2c4", "#ff5a4e"] as const;
 
 export function noise(x: number, y: number, z = 0) {
   const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453;

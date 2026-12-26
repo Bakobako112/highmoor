@@ -32,10 +32,6 @@ export type Champion = {
   lore: string[];
   // put an image here to use it as splash art, otherwise the 3D model is shown
   splash?: string;
-  // the person in it stands right of the middle, move them over
-  splashShift?: boolean;
-  // where they stand in the picture, for narrow screens. 0 left, 100 right
-  splashAt?: number;
   stats: Pick<Unit, "maxHp" | "damage" | "range" | "attackEvery" | "speed" | "armor" | "magicResist" | "hpRegen" | "radius" | "ranged"> & Partial<Pick<Unit, "maxMana" | "manaRegen">>;
   // which half comes first, for champions who switch
   phase?: Phase;

@@ -239,10 +239,33 @@ const ITEMS = {
   scarf: ["parts", (g) => { const wool = cloth("#8e211f"), cream = cloth("#c9b48a"); for (const [r, y, z] of [[0.62, 0.42, 0], [0.7, 0.2, 0.02], [0.6, 0.62, -0.04]]) add(g, new THREE.TorusGeometry(r, 0.19, 20, 70), wool, 0, y, z, Math.PI / 2 - 0.12, 0.05); const end = (x, z, turn, long) => { for (let k = 0; k < 7; k++) add(g, band([V(x + turn * k * 0.05, 0.22 - (k * long) / 7, z), V(x + turn * (k + 1) * 0.05, 0.22 - ((k + 1) * long) / 7, z)], 0.23, V(1, 0, 0.12 * turn), 0.075, 6), k % 3 === 1 ? cream : wool); for (let i = 0; i < 7; i++) add(g, tube([V(x + turn * 0.35 - 0.19 + i * 0.062, 0.24 - long, z), V(x + turn * 0.37 - 0.19 + i * 0.066, 0.06 - long, z + 0.02)], 0.024, false, 6), cream); }; end(0.1, 0.72, -1, 1.15); end(0.32, 0.64, 1, 0.92); }],
   boots: ["parts", (g) => { const o = { cuff: leather("#6b4a30"), draw: (b) => laces(b, M("#c9ab78")) }; boot(g, -0.1, -0.42, 0, leather("#5a3a24"), M("#241812"), { cuff: o.cuff }); boot(g, -0.3, 0.3, 0, leather("#69452b"), M("#241812"), o); }],
 };
+// the ten spells of Maren and Oru, same idea with more light
+const arc = (r, t, from, length, m, g, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => add(g, new THREE.TorusGeometry(r, t, 12, 90, length).rotateZ(from), m, x, y, z, rx, ry, rz);
+const ring = (g, r, y, color, power, t = 0.03) => add(g, new THREE.TorusGeometry(r, t, 12, 90), lit(color, power), 0, y, 0, Math.PI / 2);
+const bigBell = (g, s = 1, x = 0, y = 0, z = 0) => { const b = new THREE.Group(); ITEMS.bell[1](b); b.rotation.set(0.06, 0, 0); b.position.set(x, y, z); b.scale.setScalar(s); g.add(b); return b; };
+const embers = (g, n, color, wide = 1, up = 1.2) => { for (let i = 0; i < n; i++) add(g, ball(0.02 + noise(i, 1) * 0.035, 8), lit(color, 4), (noise(i, 2) - 0.5) * 2.2 * wide, -0.6 + noise(i, 3) * 2 * up, (noise(i, 4) - 0.2) * 0.9).userData.loose = true; };
+const post = (g, x, z, s) => { const p = new THREE.Group(); add(p, new THREE.CylinderGeometry(0.035, 0.05, 1.7, 10), DARK, 0, -0.35, 0); add(p, lathe([[0.001, 0], [0.13, 0.02], [0.16, 0.3], [0.2, 0.32], [0.001, 0.48]], 20), DARK, 0, 0.5, 0); add(p, ball(0.12, 16), new THREE.MeshBasicMaterial({ color: "#ffe2a0", toneMapped: false }), 0, 0.66, 0.05); const h = halo("#ff9a3c", 1.3, 0.85); h.position.set(0, 0.66, 0.12); p.add(h); p.position.set(x, 0, z); p.scale.setScalar(s); g.add(p); };
+const SPELLS = {
+  "maren/passive": ["fire", (g) => { flame(g, 0, -0.1, -0.2, 1.7, "#d92f0c", "#ff7a1e"); flame(g, 0, -0.28, 0, 1.15, "#ff6a1e", "#fff0b8"); flame(g, -0.5, -0.4, 0.1, 0.8, "#f0480f", "#ffd27a"); flame(g, 0.52, -0.42, 0.05, 0.9, "#f0480f", "#ffd27a"); embers(g, 26, "#ffb04a", 0.8); }],
+  "maren/q": ["fire", (g) => { const f = new THREE.Group(); ITEMS.well[1](f); f.traverse((o) => { if (o.isMesh && o.material.emissiveIntensity === 0.6) o.material = M("#ff7a1e", { roughness: 0.1, clearcoat: 1, transparent: true, opacity: 0.92, emissive: "#ff3a00", emissiveIntensity: 0.45 }); }); f.rotation.z = -0.5; g.add(f); flame(g, 0.42, 0.95, 0, 0.6, "#ff7a1e", "#fff0c0"); embers(g, 22, "#ffb04a"); }],
+  "maren/w": ["dusk", (g) => { const moon = plate((s) => { s.moveTo(0.15, 1).bezierCurveTo(-0.85, 0.75, -0.85, -0.75, 0.15, -1).bezierCurveTo(-0.35, -0.5, -0.35, 0.5, 0.15, 1); }, 0.1, 0.06); add(g, moon, lit("#ffe9b8", 1.5), 0.55, 0.4, -0.5, 0, 0, -0.5, 0.75); const h = halo("#ffdf9a", 2.4, 0.4); h.position.set(0.4, 0.4, -0.6); g.add(h);
+    const l = new THREE.Group(); lantern(l, "#6f8cff", "#cfe0ff"); l.scale.setScalar(0.78); l.rotation.z = -0.3; l.position.set(0.18, -0.2, 0.2); g.add(l);
+    [[0.42, 3], [0.12, 2.2], [-0.2, 2.6], [-0.52, 1.8]].forEach(([y, p], i) => add(g, tube([V(-1.25 + i * 0.12, y - 0.1), V(-0.85, y + 0.04, 0.1), V(-0.42 - i * 0.04, y, 0.15)], 0.028, false, 20), lit("#b9c8ff", p)));  }],
+  "maren/e": ["fire", (g) => { const p = new THREE.Group(); add(p, new THREE.CylinderGeometry(0.045, 0.06, 2.6, 14), wood("#5a3a22")); add(p, tube([V(0, 1.28), V(0, 1.5, 0.02), V(0.16, 1.62, 0.02), V(0.32, 1.5, 0.02)], 0.035, false, 30), DARK); const l = new THREE.Group(); lantern(l, "#ff9a3c", "#fff0c0"); l.scale.setScalar(0.3); l.position.set(0.32, 1.14, 0); p.add(l); p.rotation.z = -0.75; g.add(p);
+    for (const [r, k] of [[1.15, 3], [1.02, 1.6]]) arc(r, 0.028, 0.5, 2.2, lit("#ffc46a", k), g, -0.1, -0.55, 0.1); add(g, cone(0.12, 0.3), lit("#ffc46a", 3), 0.94, 0.04, 0.1, 0, 0, -2.3); embers(g, 14, "#ffb04a"); }],
+  "maren/r": ["dusk", (g) => { [[-0.95, 0.7, 1.15], [0.95, 0.7, 1.15], [-0.62, -0.5, 0.92], [0.62, -0.5, 0.92], [-0.36, -1.6, 0.74], [0.36, -1.6, 0.74]].forEach(([x, z, s]) => post(g, x, z, s)); add(g, new THREE.PlaneGeometry(1.5, 4.4).rotateX(-Math.PI / 2), M("#7a4a30", { roughness: 0.9, emissive: "#ff7a1e", emissiveIntensity: 0.25 }), 0, -1.15, -0.4); embers(g, 20, "#ffb04a", 0.8); }],
+  "oru/passive": ["bell", (g) => { bigBell(g, 1.05); const h = halo("#ffb347", 2.6, 0.5); h.position.set(0.05, -0.2, 0.9); g.add(h); embers(g, 14, "#ffcf80"); }],
+  "oru/q": ["bell", (g) => { const b = bigBell(g, 0.72, -0.62, 0, 0); b.rotation.z = 0.35; for (let i = 0; i < 4; i++) arc(0.62 + i * 0.32, 0.05 - i * 0.007, -0.75, 1.5, lit("#ffe2a0", 3 - i * 0.6), g, -0.5, 0, 0.1); }],
+  "oru/w": ["stone", (g) => { bigBell(g, 0.8, 0, 0.05, 0); const c = cloth("#7d97b0"); for (const [y, r] of [[-0.32, 0.72], [-0.05, 0.62], [0.2, 0.55]]) add(g, new THREE.TorusGeometry(r, 0.15, 16, 60), c, 0, y, 0, Math.PI / 2 - 0.12, 0.08); const s = add(g, ball(1.22, 40), new THREE.MeshPhysicalMaterial({ color: "#9fd8e8", transparent: true, opacity: 0.16, roughness: 0.05, clearcoat: 1, side: THREE.DoubleSide, depthWrite: false }), 0, -0.02, 0); s.castShadow = false; arc(1.22, 0.022, 0, TAU, lit("#bff0ff", 1.6), g, 0, -0.02, 0); }],
+  "oru/e": ["stone", (g) => { add(g, boulder(0.62, 0.55, 0.6, 5, 9), stone({ color: "#a59a9a", scale: 0.9, bump: 1.4, moss: 0.4 }), 0, 0.42, 0); add(g, boulder(0.42, 0.6, 0.42, 9, 8), stone({ color: "#9a8f90", scale: 0.9, bump: 1.4 }), 0.12, 1.25, -0.1, 0, 0, -0.2); ring(g, 0.8, -0.2, "#ffcf80", 3.2, 0.035); ring(g, 1.2, -0.22, "#ffb04a", 1.7, 0.028);
+    for (let i = 0; i < 9; i++) { const a = (i / 9) * TAU + 0.2, l = 0.7 + noise(i, 2) * 0.6; add(g, tube([V(Math.cos(a) * 0.5, -0.24, Math.sin(a) * 0.5), V(Math.cos(a + 0.16) * (0.5 + l * 0.5), -0.24, Math.sin(a + 0.16) * (0.5 + l * 0.5)), V(Math.cos(a) * (0.5 + l), -0.24, Math.sin(a) * (0.5 + l))], 0.024, false, 16), lit("#ffb04a", 3)); add(g, boulder(0.09, 0.08, 0.09, i + 3, 4), stone({ color: "#b0a4a0", scale: 1.2 }), Math.cos(a) * 1.05, 0.05 + noise(i, 5) * 0.55, Math.sin(a) * 1.05); } }],
+  "oru/r": ["bell", (g) => { bigBell(g, 0.95, 0, 0.3, 0); [[1.0, 3], [1.4, 2], [1.8, 1.2]].forEach(([r, p]) => ring(g, r, -0.62, "#ffe2a0", p, 0.035)); const h = halo("#ffcf70", 4, 0.6); h.position.set(0, 0.2, -0.7); g.add(h); for (let i = 0; i < 7; i++) { const a = 0.5 + (i / 6) * 2.14; add(g, new THREE.CylinderGeometry(0.02, 0.05, 0.5, 8), lit("#ffe9b8", 2.4), Math.cos(a) * 1.35, 0.35 + Math.sin(a) * 1.05, -0.3, 0, 0, a - Math.PI / 2); } }],
+};
+Object.assign(ITEMS, SPELLS);
 // what is behind it: one color for each kind
-const BACK = { spells: ["#5b3fa0", "#1c1238"], attacks: ["#a8482c", "#2c100c"], toughness: ["#4f7a6a", "#10211d"], friends: ["#2a8a86", "#0a2428"], boots: ["#9a6a3a", "#26160c"], parts: ["#6a5a78", "#1d1524"] };
+const BACK = { spells: ["#5b3fa0", "#1c1238"], attacks: ["#a8482c", "#2c100c"], toughness: ["#4f7a6a", "#10211d"], friends: ["#2a8a86", "#0a2428"], boots: ["#9a6a3a", "#26160c"], parts: ["#6a5a78", "#1d1524"], fire: ["#e0522a", "#3a0f10"], dusk: ["#6a4aa8", "#1b1036"], bell: ["#c4843a", "#2f1a1c"], stone: ["#5a8a94", "#152430"] };
 
-const SIZE = 256, r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+const SIZE = 320, r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
 r.setSize(SIZE, SIZE); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.15; r.shadowMap.enabled = true;
 const sky = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.03).texture;
 const camera = new THREE.PerspectiveCamera(24, 1, 0.1, 50);
@@ -253,19 +276,21 @@ function shoot(id) {
   key.position.set(-2.6, 4, 4); key.castShadow = true; key.shadow.mapSize.set(1024, 1024); Object.assign(key.shadow.camera, { left: -2, right: 2, top: 2, bottom: -2 }); key.shadow.normalBias = 0.02; key.shadow.radius = 4;
   rim.position.set(3, 2.5, -4); cool.position.set(4, 0, 3); s.add(key, rim, cool, pivot);
   make(g); pivot.add(g);
-  camera.position.set(1.1, 1.5, 5.9); camera.lookAt(0, 0, 0); camera.updateMatrixWorld();
+  const spell = id.includes("/"), wide = spell ? 224 : 144;
+  camera.position.set(spell ? 0.5 : 1.1, id === "oru/r" || id === "oru/e" ? 2.6 : 1.5, 5.9); camera.lookAt(0, 0, 0); camera.updateMatrixWorld();
   // the item fills the picture, whatever its size
   const p = new THREE.Vector3();
   for (let turn = 0; turn < 3; turn++) {
     let [x0, x1, y0, y1] = [9, -9, 9, -9]; s.updateMatrixWorld(true);
-    g.traverse((o) => { if (!o.isMesh) return; const at = o.geometry.attributes.position, step = Math.max(1, Math.floor(at.count / 1500)); for (let i = 0; i < at.count; i += step) { p.fromBufferAttribute(at, i).applyMatrix4(o.matrixWorld).project(camera); x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); } });
-    const k = 1.72 / Math.max(x1 - x0, y1 - y0), half = Math.tan((12 * Math.PI) / 180) * camera.position.length();
+    g.traverse((o) => { if (!o.isMesh || o.userData.loose) return; const at = o.geometry.attributes.position, step = Math.max(1, Math.floor(at.count / 1500)); for (let i = 0; i < at.count; i += step) { p.fromBufferAttribute(at, i).applyMatrix4(o.matrixWorld).project(camera); x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); } });
+    const k = (spell ? 1.95 : 1.72) / Math.max(x1 - x0, y1 - y0), half = Math.tan((12 * Math.PI) / 180) * camera.position.length();
     pivot.position.add(new THREE.Vector3(-(x0 + x1) / 2, -(y0 + y1) / 2, 0).multiplyScalar(half).applyQuaternion(camera.quaternion)).multiplyScalar(k); pivot.scale.multiplyScalar(k);
   }
   r.setClearColor(0, 0); r.render(s, camera);
-  const c = Object.assign(document.createElement("canvas"), { width: 144, height: 144 }), x = c.getContext("2d"), [a, b] = BACK[kind], glow = x.createRadialGradient(72, 60, 6, 72, 72, 104);
-  glow.addColorStop(0, a); glow.addColorStop(1, b); x.fillStyle = glow; x.fillRect(0, 0, 144, 144);
-  x.imageSmoothingQuality = "high"; x.shadowColor = "#0009"; x.shadowBlur = 9; x.shadowOffsetY = 5; x.drawImage(r.domElement, 0, 0, 144, 144);
+  const c = Object.assign(document.createElement("canvas"), { width: wide, height: wide }), x = c.getContext("2d"), [a, b] = BACK[kind], glow = x.createRadialGradient(wide / 2, wide * 0.42, wide * 0.04, wide / 2, wide / 2, wide * 0.72);
+  glow.addColorStop(0, a); glow.addColorStop(1, b); x.fillStyle = glow; x.fillRect(0, 0, wide, wide);
+  if (spell) { x.globalCompositeOperation = "lighter"; x.globalAlpha = 0.045; x.fillStyle = "#fff"; for (let i = 0; i < 9; i++) { const t = i * 0.7 + 0.2; x.beginPath(); x.moveTo(wide / 2, wide / 2); x.arc(wide / 2, wide / 2, wide, t, t + 0.22); x.fill(); } x.globalAlpha = 1; x.globalCompositeOperation = "source-over"; }
+  x.imageSmoothingQuality = "high"; x.shadowColor = "#0009"; x.shadowBlur = wide / 16; x.shadowOffsetY = wide / 29; x.drawImage(r.domElement, 0, 0, wide, wide);
   return c.toDataURL("image/webp", 0.88);
 }
 const only = new URLSearchParams(location.search).get("only")?.split(",");

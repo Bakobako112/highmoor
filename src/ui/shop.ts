@@ -3,11 +3,11 @@ import { BUILDS, CROWN, has, type Item, ITEMS, item, type Kind, MIRROR, SLOTS, S
 import { buy, buyNext, canShop, costFor, nextFor, sell, whyNot, worth } from "../sim/shop";
 import type { Growth, Unit, World } from "../sim/types";
 import { heroesOf } from "../sim/world";
-import { icon } from "./hud";
+import { G } from "./glyphs";
+import { portrait } from "./result";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const SHELVES: [Kind, string][] = [["spells", "Spells"], ["attacks", "Attacks"], ["toughness", "Toughness"], ["friends", "Friends"], ["boots", "Boots"], ["parts", "Parts"]];
-const FACES: Record<string, string> = { oru: "oru-r", maren: "maren-passive" };
 export const picture = (id: string) => `<img src="art/items/${id}.webp" alt="" draggable="false">`;
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
@@ -27,12 +27,15 @@ export function createShop(world: World, me: Unit, say: (text: string, seconds?:
   let open = false, picked = plan[0], slot = -1, seen = "", told = "";
   auto.checked = buysForMe;
 
-  const tile = (i: Item) => `<button class="tile${plan.includes(i.id) ? " fits" : ""}" data-id="${i.id}" aria-label="${i.name}">${picture(i.id)}<span></span></button>`;
-  $("shelves").innerHTML = SHELVES.map(([kind, title]) => `<section class="${kind}"><h3>${title}</h3><div>${ITEMS.filter((i) => i.kind === kind).map(tile).join("")}</div></section>`).join("");
-  $("fits").textContent = `Gold frames fit ${name}`;
+  const tile = (i: Item) => `<button class="tile" data-id="${i.id}" aria-label="${i.name}">${picture(i.id)}<span></span></button>`;
+  $("track").innerHTML = plan.map((id) => tile(item(id))).join(G.arrow);
+  opener.innerHTML = `${G.coin}<span id="purse" aria-label="Gold">0</span><kbd>P</kbd>`;
+  $("shop-gold").parentElement!.innerHTML = `${G.coin}<b id="shop-gold">0</b>`;
+  $("shelves").innerHTML = SHELVES.map(([kind, title]) => `<section><h3>${title}</h3><div>${ITEMS.filter((i) => i.kind === kind).map(tile).join("")}</div></section>`).join("");
+  $("fits").textContent = `Made for ${name}`;
   bag.innerHTML = Array.from({ length: SLOTS }, (_, i) => `<button data-slot="${i}" aria-label="Empty slot"></button>`).join("");
   const tiles = [...panel.querySelectorAll<HTMLElement>(".tile")], slots = [...bag.children] as HTMLElement[], others = [...heroesOf(world, 0), ...heroesOf(world, 1)].filter((u) => u !== me);
-  $("others").innerHTML = others.map((u) => `<div class="${u.team ? "theirs" : "ours"}"><span class="arch">${icon(FACES[u.champion!] ?? u.champion!)}</span><b>${champion(u.champion!).name}</b><p></p></div>`).join("");
+  $("others").innerHTML = others.map((u) => `<div>${portrait(u)}<p></p></div>`).join("");
   const bags = [...$("others").querySelectorAll("p")];
 
   function show(id: string, from = -1) { picked = id; slot = from; describe(); }
@@ -56,14 +59,14 @@ export function createShop(world: World, me: Unit, say: (text: string, seconds?:
     detail.innerHTML = `<div class="head">${picture(i.id)}<div><h3>${i.name}</h3><p class="price">${i.price} gold</p></div></div>
       <ul>${statsOf(i).map((s) => `<li>${s}</li>`).join("")}</ul>${i.effect ? `<p>${i.effect}</p>` : ""}${idle ? `<p class="soft">${name} needs no mana, so that part does nothing.</p>` : ""}
       ${i.from ? `<h4>Made from</h4><div class="line">${i.from.map(part).join("")}</div>` : ""}${into.length ? `<h4>Turns into</h4><div class="line">${into.map((x) => `<button class="small" data-id="${x.id}" aria-label="${x.name}">${picture(x.id)}</button>`).join("")}</div>` : ""}
-      <div class="deal"><button id="buy" class="main"></button><button id="sell"></button><p id="why" role="status"></p></div>`;
+      <div class="deal"><button id="buy" class="main"><i></i><span></span></button><button id="sell"></button><p id="why" role="status"></p></div>`;
     deal();
   }
   // only the texts that follow your gold
   function deal() {
     const why = whyNot(world, me, picked), { cost } = costFor(me, picked), own = slot >= 0 && me.items[slot]?.id === picked ? slot : me.items.findIndex((s) => s.id === picked), buyIt = $<HTMLButtonElement>("buy"), sellIt = $<HTMLButtonElement>("sell");
     const set = (el: HTMLElement, text: string) => { if (el.textContent !== text) el.textContent = text; };
-    set(buyIt, `Buy for ${cost}`);
+    set(buyIt.lastElementChild as HTMLElement, `Buy for ${cost}`);
     buyIt.disabled = why !== null;
     buyIt.hidden = why === "You already have it";
     set($("why"), why ?? "");
@@ -120,7 +123,7 @@ export function createShop(world: World, me: Unit, say: (text: string, seconds?:
       const here = canShop(world, me), next = nextFor(me);
       if (buysForMe && here) while (buyNext(world, me));
       const gold = String(Math.floor(me.gold)), wealth = $("purse");
-      if (wealth.textContent !== gold) wealth.textContent = $("shop-gold").textContent = gold;
+      if (wealth.textContent !== gold || $("shop-gold").textContent !== gold) wealth.textContent = $("shop-gold").textContent = gold;
       const enough = next !== null && me.gold >= costFor(me, next).cost, some = next !== null && costFor(me, next).missing.some((p) => whyNot(world, me, p) === null);
       opener.classList.toggle("enough", enough);
       opener.classList.toggle("now", here && !open && (enough || some));

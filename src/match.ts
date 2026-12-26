@@ -4,9 +4,10 @@ import { createAi, type Skill } from "./sim/ai";
 import { abilityNow, champion } from "./sim/champions";
 import { canSee } from "./sim/combat";
 import { clampTo, dist } from "./sim/map";
-import type { GameEvent, Key, Unit, Vec } from "./sim/types";
+import type { GameEvent, Key, Unit, Vec, World } from "./sim/types";
 import { withFriend } from "./sim/champions/alina";
 import { attack, attackTime, canCast, cast, createWorld, fireOf, heroesOf, moveTo, step, stop } from "./sim/world";
+import { themeOf } from "./ui/theme";
 import { createShop } from "./ui/shop";
 import { createHud } from "./ui/hud";
 import { SHAPES } from "./view/effects";
@@ -20,10 +21,10 @@ import { RIGS, type Stage } from "./view/stage";
 
 const TICK = 1 / 60;
 const ORBIT = new THREE.TorusGeometry(1.35, 0.025, 6, 40, 1.5).rotateX(Math.PI / 2);
-type Look = { unit: Unit; rig: Rig; from: Vec; to: Vec; facing: number; moving: number; swingAt: number; castAt: number; castKey: Key | null; castFor: number; diedAt: number; ring?: THREE.Mesh; bubble?: THREE.Mesh; stars?: THREE.Group; shadow?: Rig; mode?: "solar" | "lunar" | "both"; solid?: number; pack?: Beast[]; dragon?: Beast & { fire: THREE.Group; flames: THREE.Object3D[]; from: number; until: number; last: Vec }; breath?: THREE.Group & { until?: number }; crystals?: THREE.Group; calling?: THREE.Group; foxfire?: THREE.Group; ruff?: THREE.Group; dream?: THREE.Group & { until?: number; from?: number; radius?: number }; soul?: THREE.Group };
+type Look = { unit: Unit; rig: Rig; from: Vec; to: Vec; facing: number; moving: number; swingAt: number; castAt: number; castKey: Key | null; castFor: number; diedAt: number; ring?: THREE.Mesh; bubble?: THREE.Mesh; stars?: THREE.Group; shadow?: Rig; lag?: number; mode?: "solar" | "lunar" | "both"; solid?: number; pack?: Beast[]; dragon?: Beast & { fire: THREE.Group; flames: THREE.Object3D[]; from: number; until: number; last: Vec }; breath?: THREE.Group & { until?: number }; crystals?: THREE.Group; calling?: THREE.Group; foxfire?: THREE.Group; ruff?: THREE.Group; dream?: THREE.Group & { until?: number; from?: number; radius?: number }; soul?: THREE.Group };
 export type Match = ReturnType<typeof createMatch>;
 
-export function createMatch(stage: Stage, ours: string[], theirs: string[], skill: Skill, onOver: (won: boolean, stats: [string, string | number][]) => void) {
+export function createMatch(stage: Stage, ours: string[], theirs: string[], skill: Skill, onOver: (won: boolean, world: World, me: Unit) => void) {
   const { scene, camera, effects } = stage;
   const world = createWorld([ours, theirs], Math.floor(Math.random() * 1e9));
   const mine = ours[0], [me, friend] = heroesOf(world, 0), [foe] = heroesOf(world, 1);
@@ -46,7 +47,7 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
 
   const hud = createHud(world, me, (key) => quickCast(key));
   const touch = matchMedia("(pointer: coarse)").matches, shop = createShop(world, me, (text, seconds) => hud.say(text, seconds));
-  hud.hint(touch ? "Tap the ground to move. Tap an enemy to attack. Tap an ability to use it. Tap your gold to shop." : "Right-click to move and attack. Hold Q, W, E or R to aim, let go to cast. Press P to spend your gold.");
+  hud.hint(touch ? "<span>Tap the ground to move</span><span>Tap an enemy to attack</span><span>Tap your gold to shop</span>" : "<span><kbd>Right-click</kbd> move and attack</span><span><kbd>Q</kbd><kbd>W</kbd><kbd>E</kbd><kbd>R</kbd> hold to aim</span><span><kbd>P</kbd> shop</span>");
   hud.say(`With ${champion(ours[1]).name}, against ${theirs.map((id) => champion(id).name).join(" and ")}`, 3.8);
 
   // Jessie's spirits. they are kept after use, the next one is ready at once
@@ -308,9 +309,11 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
         const killer = world.units.find((u) => u.id === e.killer), by = killer?.kind === "champion" && killer !== l.unit ? nameOf(killer) : l.unit.team === 0 ? "their fire" : "your fire";
         if (l.unit === me) aiming = null;
         if (dist(l.unit.pos, me.pos) < 30 || l.unit === me) sound.death();
-        const little = l.unit.champion === "wanderer";
+        hud.fell(l.unit, killer?.kind === "champion" && killer !== l.unit ? killer : null);
+        const little = l.unit.champion === "wanderer", mine = l.unit === me || killer === me;
         if (little) effects.petals(l.unit.pos, 26, 0.9, 4);
-        hud.say(capital(little ? `${by} sent ${nameOf(l.unit)} home` : l.unit.champion === "mimi" ? `${by} put ${nameOf(l.unit)} to sleep` : `${by} put ${nameOf(l.unit)} down`));
+        // the rest is in the corner
+        if (mine) hud.say(capital(little ? `${by} sent ${nameOf(l.unit)} home` : l.unit.champion === "mimi" ? `${by} put ${nameOf(l.unit)} to sleep` : `${by} put ${nameOf(l.unit)} down`));
       }
     }
     if (e.type === "pawed") { const l = looks.get(e.target); if (l) { effects.burst(l.unit.pos, 2.3, "#ff9ad8"); effects.sparks(l.unit.pos, 1.3, "#ffe0f4", 34, 7, 0.6, 0.3); effects.stamp(l.unit.pos, 2.4, "#ff9ad8"); if (dist(l.unit.pos, me.pos) < 24) sound.boop(); shake = Math.max(shake, 0.2); } }
@@ -348,8 +351,8 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
   function command(first: boolean) {
     findCursor();
     const target = under();
-    if (target) { attack(world, me, target); if (first) effects.click(target.pos, "#ff9447"); }
-    else { moveTo(world, me, cursor); if (first) effects.click(cursor, "#62e6c8"); }
+    if (target) { attack(world, me, target); if (first) effects.click(target.pos, "#ff5a4e"); }
+    else { moveTo(world, me, cursor); if (first) effects.click(cursor, "#35e2c4"); }
   }
   const nearest = (range: number) => world.units.filter((u) => u.team === 1 && !u.dead && canSee(world, me, u) && dist(u.pos, me.pos) < range)
     .sort((a, b) => dist(a.pos, me.pos) - (a.kind === "champion" ? 4 : 0) - dist(b.pos, me.pos) + (b.kind === "champion" ? 4 : 0))[0];
@@ -412,7 +415,7 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
     pen.beginPath();
     for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2, r = k % 2 ? size * 0.36 : size; pen.lineTo(x + Math.sin(a) * r, y - Math.cos(a) * r); }
     pen.closePath();
-    pen.lineWidth = 3; pen.strokeStyle = "#1d1524"; pen.stroke(); pen.fillStyle = color; pen.fill();
+    pen.lineWidth = 3; pen.strokeStyle = "#0b0614"; pen.stroke(); pen.fillStyle = color; pen.fill();
   }
 
   // Scorch or Gloom, waiting for the other half
@@ -421,19 +424,19 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
     if (half === "solar") for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2, r = k % 2 ? 6 : 10; pen.lineTo(x + Math.sin(a) * r, y - Math.cos(a) * r); }
     else { pen.arc(x, y, 9, -2.0, 2.0); pen.quadraticCurveTo(x + 5, y, x - 3.7, y - 8.2); }
     pen.closePath();
-    pen.lineWidth = 3; pen.strokeStyle = "#1d1524"; pen.stroke(); pen.fillStyle = half === "solar" ? "#ffae42" : "#c3cfff"; pen.fill();
+    pen.lineWidth = 3; pen.strokeStyle = "#0b0614"; pen.stroke(); pen.fillStyle = half === "solar" ? "#ffae42" : "#c3cfff"; pen.fill();
   }
 
   // Life Fragments. pale while they still have to rest
   function drawLeaf(x: number, y: number, have: boolean, ready: boolean) {
     pen.beginPath(); pen.moveTo(x - 8, y); pen.quadraticCurveTo(x, y - 8, x + 8, y); pen.quadraticCurveTo(x, y + 8, x - 8, y); pen.closePath();
-    pen.lineWidth = 3; pen.strokeStyle = "#1d1524"; pen.stroke(); pen.fillStyle = !have ? "#2c4a44" : ready ? "#7ff0d8" : "#7d9a92"; pen.fill();
+    pen.lineWidth = 3; pen.strokeStyle = "#0b0614"; pen.stroke(); pen.fillStyle = !have ? "#2c4a44" : ready ? "#7ff0d8" : "#7d9a92"; pen.fill();
   }
 
   // Vulnerable: a cracked heart
   function drawHeart(x: number, y: number) {
     pen.beginPath(); pen.moveTo(x, y + 9); pen.bezierCurveTo(x - 17, y - 3, x - 9, y - 14, x, y - 5); pen.bezierCurveTo(x + 9, y - 14, x + 17, y - 3, x, y + 9); pen.closePath();
-    pen.lineWidth = 3; pen.strokeStyle = "#1d1524"; pen.stroke(); pen.fillStyle = "#ff5f8f"; pen.fill();
+    pen.lineWidth = 3; pen.strokeStyle = "#0b0614"; pen.stroke(); pen.fillStyle = "#ff5f8f"; pen.fill();
     pen.beginPath(); pen.moveTo(x + 1, y - 6); pen.lineTo(x - 3, y - 1); pen.lineTo(x + 3, y + 1); pen.lineTo(x, y + 7); pen.lineWidth = 2; pen.stroke();
   }
 
@@ -444,7 +447,15 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
     pen.moveTo(x, y - 4);
     for (const [a, b] of [[4, -7 - f], [13, -6 - f], [11, 0], [7, -1], [4, 5], [0, 3], [-4, 5], [-7, -1], [-11, 0], [-13, -6 - f], [-4, -7 - f]]) pen.lineTo(x + a, y + b);
     pen.closePath();
-    pen.lineWidth = 3; pen.strokeStyle = "#1d1524"; pen.stroke(); pen.fillStyle = "#c79bff"; pen.fill();
+    pen.lineWidth = 3; pen.strokeStyle = "#0b0614"; pen.stroke(); pen.fillStyle = "#c79bff"; pen.fill();
+  }
+
+  const FONT = "'Archivo Variable', sans-serif", hot = themeOf(mine).hot;
+  /** A small bar that leans, like everything else on the screen. */
+  function slab(x: number, y: number, w: number, h: number) {
+    if (w <= 0) return;
+    const k = h * 0.16;
+    pen.beginPath(); pen.moveTo(x + k, y); pen.lineTo(x + w + k, y); pen.lineTo(x + w - k, y + h); pen.lineTo(x - k, y + h); pen.closePath(); pen.fill();
   }
 
   function drawOverlay(dt: number) {
@@ -454,51 +465,58 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
     pen.clearRect(0, 0, innerWidth, innerHeight);
     pen.textAlign = "center";
     const v = new THREE.Vector3();
-    for (const { unit, rig } of looks.values()) {
+    for (const l of looks.values()) {
+      const { unit, rig } = l;
       if (unit.dead || (unit.team === 1 && !canSee(world, me, unit))) continue;
       const p = rig.root.position;
       const dragon = unit.dragonUntil > world.time, [x, y] = project(v.set(p.x, dragon ? 5.4 : rig.height + (unit.kind === "watchfire" ? 0.7 : 0.45), p.z));
       if (x < -80 || x > innerWidth + 80 || y < -40 || y > innerHeight + 40) continue;
-      const hero = unit.kind === "champion", w = hero ? 104 : unit.kind === "watchfire" ? 120 : 34, h = hero ? 11 : unit.kind === "watchfire" ? 10 : 5;
-      const left = Math.round(x - w / 2), top = Math.round(y - h);
-      pen.fillStyle = "#1d1524e0"; pen.beginPath(); pen.roundRect(left - 2, top - 2, w + 4, h + 4, 4); pen.fill();
-      const whole = Math.max(unit.maxHp, unit.hp + unit.shield), life = (unit.hp / whole) * w;
+      const hero = unit.kind === "champion", w = hero ? 108 : unit.kind === "watchfire" ? 132 : 32, h = hero ? 11 : unit.kind === "watchfire" ? 11 : 4;
+      const left = Math.round(x - w / 2), top = Math.round(y - h), whole = Math.max(unit.maxHp, unit.hp + unit.shield), part = (from: number, to: number, y0 = top, tall = h) => slab(left + from * w, y0, Math.max(0, to - from) * w, tall);
+      // what was just lost stays white for a moment
+      l.lag = l.lag === undefined || unit.hp / whole >= l.lag ? unit.hp / whole : ease(l.lag, unit.hp / whole, 5, dt);
+      pen.fillStyle = "#0b0614e0"; slab(left - 2, top - 2, w + 4, h + 4 + (hero && unit.usesMana ? 5 : 0));
       if (dragon) {
         // wings on the health bar while she is one
-        pen.fillStyle = "#b79aff"; pen.strokeStyle = "#1d1524"; pen.lineWidth = 3;
+        pen.fillStyle = "#b79aff"; pen.strokeStyle = "#0b0614"; pen.lineWidth = 3;
         for (const m of [-1, 1]) { const e = x + m * (w / 2 + 3), c = top + h / 2; pen.beginPath(); pen.moveTo(e, c + 6); pen.quadraticCurveTo(e + m * 6, c - 14, e + m * 27, c - 17); pen.lineTo(e + m * 21, c - 7); pen.lineTo(e + m * 22, c + 1); pen.lineTo(e + m * 13, c - 1); pen.lineTo(e + m * 11, c + 7); pen.closePath(); pen.stroke(); pen.fill(); }
       }
-      pen.fillStyle = TEAM_COLOR[unit.team]; pen.fillRect(left, top, life, h);
-      if (dragon) { pen.fillStyle = "#8a5cff66"; pen.fillRect(left, top, life, h); }
-      if (unit.shield > 0) { pen.fillStyle = "#f3eadb"; pen.fillRect(left + life, top, (unit.shield / whole) * w, h); }
+      pen.fillStyle = "#fff"; part(unit.hp / whole, l.lag);
+      pen.fillStyle = dragon ? "#8f6bff" : unit === me ? hot : TEAM_COLOR[unit.team]; part(0, unit.hp / whole);
+      if (unit.shield > 0) { pen.fillStyle = "#e9f0ff"; part(unit.hp / whole, (unit.hp + unit.shield) / whole); }
       if (unit.mark && unit.mark.until > world.time) drawStar(x + w / 2 + 13, top + h / 2, 10, "#ffe2a0");
       if (unit.scorch && unit.scorch.until > world.time) drawOrb(x - w / 2 - 13, top + h / 2, "solar");
       if (unit.gloom && unit.gloom.until > world.time) drawOrb(x - w / 2 - 13, top + h / 2, "lunar");
       if (unit.haunted && unit.haunted.until > world.time) drawBat(x - w / 2 - 16, top + h / 2);
       if (unit.vulnerable && unit.vulnerable.until > world.time) drawHeart(x - w / 2 - 14, top + h / 2);
       // how many of Mimi's hits are on this one
-      for (const m of looks.values()) if (m.unit.paws.target === unit.id && m.unit.paws.count > 0 && !m.unit.dead) for (let k = 0; k < 3; k++) { pen.beginPath(); pen.arc(x + (k - 1) * 13, top - (hero ? 28 : 11), 4.4, 0, 7); pen.lineWidth = 3; pen.strokeStyle = "#1d1524"; pen.stroke(); pen.fillStyle = k < m.unit.paws.count ? "#ff8ac8" : "#4a3550"; pen.fill(); }
+      for (const m of looks.values()) if (m.unit.paws.target === unit.id && m.unit.paws.count > 0 && !m.unit.dead) for (let k = 0; k < 3; k++) { pen.beginPath(); pen.arc(x + (k - 1) * 13, top - (hero ? 33 : 11), 4.4, 0, 7); pen.lineWidth = 3; pen.strokeStyle = "#0b0614"; pen.stroke(); pen.fillStyle = k < m.unit.paws.count ? "#ff8ac8" : "#4a3550"; pen.fill(); }
       if (!hero) continue;
-      if (unit.maxMana) { pen.fillStyle = "#1d1524e0"; pen.fillRect(left - 2, top + h + 1, w + 4, 5); pen.fillStyle = "#7ea2ff"; pen.fillRect(left, top + h + 1, (unit.mana / unit.maxMana) * w, 3.5); }
+      if (unit.usesMana) { pen.fillStyle = "#6b92ff"; part(0, unit.mana / unit.maxMana, top + h + 1.5, 3.5); }
       const wishes = unit.blessings.find((b) => b.name === "wish"), low = top + h + (unit.maxMana ? 15 : 11);
       if (unit.fragments.count > 0) for (let k = 0; k < 3; k++) drawLeaf(x + (k - 1) * 19, low + (wishes ? 17 : 0), k < unit.fragments.count, unit.fragments.ready <= world.time);
       if (wishes) for (let k = 0; k < wishes.left; k++) drawStar(x + (k - 1) * 17, low, 7, "#ffd98f");
-      if (unit.bewitched.until > world.time) { pen.font = "700 16px 'Alegreya Sans', sans-serif"; pen.lineWidth = 3.5; pen.strokeStyle = "#1d1524"; pen.fillStyle = "#c79bff"; pen.strokeText("Bewitched", x, top - 24); pen.fillText("Bewitched", x, top - 24); }
-      pen.fillStyle = "#1d1524a0";
-      for (let k = 200; k < whole; k += 200) pen.fillRect(left + (k / whole) * w, top, 1, h * 0.6);
-      pen.font = "700 15px 'Alegreya Sans', sans-serif";
-      pen.lineWidth = 3.5; pen.strokeStyle = "#1d1524"; pen.fillStyle = "#f3eadb";
-      const label = `${champion(unit.champion!).name} ${unit.level}`;
-      pen.strokeText(label, x, top - 7); pen.fillText(label, x, top - 7);
+      if (unit.bewitched.until > world.time) { pen.font = `800 15px ${FONT}`; pen.lineWidth = 3.5; pen.strokeStyle = "#0b0614"; pen.fillStyle = "#c79bff"; pen.strokeText("Bewitched", x, top - 28); pen.fillText("Bewitched", x, top - 28); }
+      pen.fillStyle = "#0b061499";
+      for (let k = 200; k < whole; k += 200) slab(left + (k / whole) * w - 0.75, top, 1.5, h * 0.6);
+      // level in a chip, then the name
+      const { name } = champion(unit.champion!), chip = 19;
+      pen.font = `800 15px ${FONT}`;
+      const wide = pen.measureText(name).width + chip + 5, start = x - wide / 2;
+      pen.fillStyle = unit === me ? hot : TEAM_COLOR[unit.team]; slab(start, top - 23, chip, 17);
+      pen.fillStyle = "#0b0614"; pen.font = `900 13px ${FONT}`; pen.fillText(String(unit.level), start + chip / 2, top - 10);
+      pen.textAlign = "left"; pen.font = `800 15px ${FONT}`; pen.lineWidth = 3.5; pen.strokeStyle = "#0b0614"; pen.fillStyle = "#fff";
+      pen.strokeText(name, start + chip + 5, top - 9); pen.fillText(name, start + chip + 5, top - 9);
+      pen.textAlign = "center";
     }
     for (const n of numbers) {
       n.age += dt;
       const [x, y] = project(v.copy(n.at));
-      const rise = 1 - (1 - Math.min(1, n.age / 0.8)) ** 2;
-      pen.globalAlpha = Math.max(0, 1 - Math.max(0, n.age - 0.4) / 0.4);
-      pen.font = `700 ${n.big ? 28 : 20}px Grenze, serif`;
-      pen.lineWidth = 4; pen.strokeStyle = "#1d1524"; pen.fillStyle = n.heal ? "#8df0a4" : n.mine ? "#ff8f7a" : n.big ? "#ffd27a" : "#f3eadb";
-      pen.strokeText(n.text, x, y - rise * 42); pen.fillText(n.text, x, y - rise * 42);
+      const rise = 1 - (1 - Math.min(1, n.age / 0.8)) ** 2, pop = 1 + Math.max(0, 1 - n.age * 7) * (n.big ? 0.9 : 0.5);
+      pen.globalAlpha = Math.max(0, 1 - Math.max(0, n.age - 0.45) / 0.35);
+      pen.font = `900 expanded ${Math.round((n.big ? 27 : 18) * pop)}px ${FONT}`;
+      pen.lineWidth = n.big ? 6 : 4.5; pen.lineJoin = "round"; pen.strokeStyle = "#0b0614"; pen.fillStyle = n.heal ? "#9dff8a" : n.mine ? "#ff7a70" : n.big ? "#ffe07a" : "#fff";
+      pen.strokeText(n.text, x, y - rise * 46); pen.fillText(n.text, x, y - rise * 46);
     }
     pen.globalAlpha = 1;
     while (numbers.length && numbers[0].age > 0.8) numbers.shift();
@@ -842,7 +860,7 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
           finished += dt;
           if (finished > 2.6 && !match.over) {
             match.over = true;
-            onOver(world.winner === 0, [["Minutes", (world.time / 60).toFixed(1)], ["Champions put down", me.kills], ["Helped with", me.assists], ["Times you fell", me.deaths], ["Lanterns put out", me.lanterns], ["Gold earned", Math.floor(me.earned)]]);
+            onOver(world.winner === 0, world, me);
           }
         }
       }

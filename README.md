@@ -57,7 +57,7 @@ Everything about an item is in that file: price, parts, numbers and text. The ic
    - **Your own 3D file:** a `.glb` made by an artist also works, if you have the right to use it.
 3. Add the new body to `RIGS` in `src/view/stage.ts`.
 4. Add five icons to `src/ui/icons.ts`. Draw an svg, or use the address of an image.
-5. Got splash art? Set `splash` in the champion file. The champion screen then shows it first, with a button for the 3D model.
+5. Got splash art? Set `splash` in the champion file. The champion screen then shows it first, with a switch for the 3D model. Pick the champion's colours in `src/ui/theme.ts`, and say where the face is in the picture. `face.webp` (192×216) and `card.webp` (240×350) go next to the icons.
 
 Only use art you made or have permission to use.
 
@@ -67,5 +67,5 @@ Only use art you made or have permission to use.
 - Human body, face shapes, skeleton, skin, eyes and hair: [MakeHuman](https://github.com/makehumancommunity/makehuman) (CC0)
 - Human movement: [CMU motion capture](http://mocap.cs.cmu.edu), converted by B. Hahne (free to use)
 - Sky and light: Spruit Sunrise from [Poly Haven](https://polyhaven.com) (CC0)
-- Fonts: Grenze and Alegreya Sans (Open Font License)
+- Font: Archivo (Open Font License)
 - 3D engine: [three.js](https://threejs.org) (MIT)
