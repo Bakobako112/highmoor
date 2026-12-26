@@ -111,7 +111,7 @@ def add_heels(material=None, tall=1.0):
 
 # long hair
 
-def long_hair(layers, length, curl, spread, seed=12, width=(0.3, 0.46), parted=False, turns_=(1.5, 2.1), bounce=0.32, puff=0.0, warp=None, middle=None):
+def long_hair(layers, length, curl, spread, seed=12, width=(0.3, 0.46), parted=False, turns_=(1.5, 2.1), bounce=0.32, puff=0.0, warp=None, middle=None, relight=False):
     hair_n = 512; u, v = np.meshgrid((np.arange(hair_n) + 0.5) / hair_n, 1 - (np.arange(1024) + 0.5) / 1024); r = np.random.default_rng(8)
     lanes = np.zeros(hair_n); reach = np.zeros(hair_n)
     for w_, a_ in ((40, 0.5), (90, 0.35), (170, 0.25)): lanes += np.interp(np.arange(hair_n) / hair_n * w_, np.arange(w_ + 1), r.random(w_ + 1)) * a_
@@ -162,6 +162,10 @@ def long_hair(layers, length, curl, spread, seed=12, width=(0.3, 0.46), parted=F
         m = to_mesh(np.array(hp), np.array(ht), hq, np.array(hw), np.array(hn)); m["c"] = fade_hair(m["p"]); add("strands", m, lock_tex); hp, ht, hq, hw, hn = long_part
     if not hp: return
     if warp: hp = warp(np.array(hp))  # made for a grown-up, fitted to somebody else
+    if relight:  # moved so far that the light has to be worked out again: every lock looks up and forward
+        pts_ = np.array(hp); sky = np.array([0, 0.7, 0.7]); turned = []
+        for f in hq: c = pts_[[k[0] if isinstance(k, (tuple, list)) else k for k in f]]; turned.append(list(f)[::-1] if np.cross(c[2] - c[0], c[-1] - c[1]) @ sky < 0 else list(f))
+        hq = turned; hn = smooth_normals(pts_, hq) * 0.55 + sky; hn /= np.linalg.norm(hn, axis=1, keepdims=True)
     hp, hn = np.array(hp), np.array(hn); m = to_mesh(hp, np.array(ht), hq, np.array(hw), hn); m["c"] = fade_hair(m["p"]); add("locks", m, lock_tex)
 
 # jewels

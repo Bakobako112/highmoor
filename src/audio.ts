@@ -66,6 +66,14 @@ export function slide(from: number, to: number, volume: number, seconds: number,
 }
 
 export const sound = {
+  momentum: () => { slide(110, 440, 0.2, 0.7, "sine"); [523, 784, 1175].forEach((f, i) => setTimeout(() => bell(f, 0.09, 1.4), 120 + i * 110)); noiseHit(700, 0.2, 0.7, "bandpass", 3); },
+  lance: () => { slide(1500, 320, 0.16, 0.22, "sawtooth"); noiseHit(3000, 0.35, 0.25, "bandpass", 0.25); bell(1319, 0.08, 0.6); },
+  shatter: () => { noiseHit(4200, 0.4, 0.4, "bandpass", 0.35); [1760, 2217, 1480].forEach((f, i) => setTimeout(() => bell(f, 0.09, 0.7), i * 35)); },
+  hasten: () => { slide(220, 880, 0.14, 0.45, "triangle"); noiseHit(900, 0.3, 0.6, "bandpass", 4); [659, 988, 1319].forEach((f, i) => setTimeout(() => bell(f, 0.08, 0.9), i * 60)); },
+  zero: () => { slide(620, 48, 0.3, 1.1, "sine"); noiseHit(2600, 0.3, 0.9, "bandpass", 0.08); bell(392, 0.12, 2); },
+  rooted: () => { noiseHit(300, 0.5, 0.18); bell(247, 0.14, 0.8); },
+  wound: () => { slide(60, 240, 0.35, 1.5, "sawtooth"); noiseHit(240, 0.4, 1.5, "bandpass", 5); },
+  release: () => { noiseHit(180, 1, 0.9, "lowpass", 0.4); slide(420, 40, 0.45, 0.7, "sine"); [98, 147, 294, 587].forEach((f) => bell(f, 0.24, 3)); },
   pop: () => { slide(520, 1250, 0.16, 0.09, "sine"); noiseHit(1800, 0.12, 0.06, "bandpass", 0.6); },
   cannon: () => { noiseHit(420, 0.8, 0.35, "lowpass", 0.3); slide(190, 60, 0.4, 0.3, "sine"); setTimeout(() => slide(640, 520, 0.12, 0.35, "sawtooth", 920), 60); },
   boop: () => { slide(300, 720, 0.25, 0.14, "sine"); noiseHit(600, 0.4, 0.15); },

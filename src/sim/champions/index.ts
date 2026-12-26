@@ -1,5 +1,6 @@
 import type { Growth, Key, Phase, Unit, Vec, World } from "../types";
 import { alina } from "./alina";
+import { laura } from "./laura";
 import { maren } from "./maren";
 import { mimi } from "./mimi";
 import { jessie } from "./jessie";
@@ -46,7 +47,7 @@ export type Champion = {
   care?: (world: World, unit: Unit) => { key: Key; aim: Vec } | null;
 };
 
-export const CHAMPIONS: Champion[] = [mimi, wanderer, jessie, zella, alina, maren, oru];
+export const CHAMPIONS: Champion[] = [laura, mimi, wanderer, jessie, zella, alina, maren, oru];
 export const champion = (id: string) => CHAMPIONS.find((c) => c.id === id)!;
 
 /** Attack damage from items only. */

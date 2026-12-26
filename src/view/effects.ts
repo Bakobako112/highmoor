@@ -271,6 +271,12 @@ export function createEffects(scene: THREE.Scene) {
 
   return {
     starfall, wish, beam, sky, eclipse, petals,
+    /** A wide pillar of light that shoots up and thins out. */
+    pillar(at: THREE.Vector3, outside: string, inside: string, wide: number) {
+      const g = new THREE.Group(), a = column(outside, 1), b = column(inside, 1);
+      g.add(a, b);
+      add(g, 1.2, (t) => { const w = wide * (1 - t) ** 0.6; g.position.set(at.x, 0.2, at.z); a.scale.set(w * 1.5 + 0.01, 24, 1); b.scale.set(w * 0.6 + 0.01, 22, 1); a.material.opacity = 0.8 * (1 - t); b.material.opacity = 0.95 * (1 - t) ** 1.4; });
+    },
     /** A paw print on the ground that fades away. */
     stamp(pos: Vec, size: number, color: string) {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: pawPrint(), color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));

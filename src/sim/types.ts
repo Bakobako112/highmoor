@@ -37,7 +37,7 @@ export type Growth = Partial<Record<"maxHp" | "damage" | "armor" | "magicResist"
 /** A spell that hit a rainbow shield, and how things were just before it. */
 export type Aside = { at: number; from: number; amount: number; kind: DamageKind; look: Projectile["look"]; bewitch: number; before: Pick<Unit, (typeof HARM)[number]> };
 // everything a spell can leave on somebody
-export const HARM = ["slow", "stunUntil", "dash", "casting", "windup", "order", "burn", "starburn", "scorch", "gloom", "dragonfire", "foxfire", "haunted", "mark", "eclipsed", "dimUntil", "hiddenUntil", "revealedUntil"] as const;
+export const HARM = ["slow", "stunUntil", "rootUntil", "airUntil", "dash", "casting", "windup", "order", "burn", "starburn", "scorch", "gloom", "dragonfire", "foxfire", "haunted", "mark", "eclipsed", "dimUntil", "hiddenUntil", "revealedUntil"] as const;
 
 export type Unit = {
   id: number;
@@ -131,6 +131,11 @@ export type Unit = {
   vulnerable: { by: number; until: number } | null;
   // dream animals can stun this one again after that
   petStun: number;
+  // cannot walk until then, and thrown up until then
+  rootUntil: number;
+  airUntil: number;
+  // Laura: what the motion around her gives her, and what everyone on her side was doing a moment ago
+  motion: { ap: number; powerUntil: number; less: number; calmUntil: number; ready: Map<string, number>; seen: Map<number, { haste: Unit["haste"]; slow: Unit["slow"]; quick: boolean }> };
   // the spell that is being turned around right now
   aside: Aside | null;
   mark: { by: number; cast: number; until: number } | null;
@@ -160,7 +165,7 @@ export type Unit = {
 
 export type Projectile = {
   id: number;
-  look: "ember" | "spark" | "toll" | "bolt" | "star" | "crescent" | "sun" | "moon" | "werewolf" | "beast" | "spirit" | "miracle" | "petal" | "paw" | "pawshot";
+  look: "ember" | "spark" | "toll" | "bolt" | "star" | "crescent" | "sun" | "moon" | "werewolf" | "beast" | "spirit" | "miracle" | "petal" | "paw" | "pawshot" | "lance" | "ringlet";
   team: Team;
   owner: number;
   pos: Vec;
@@ -174,6 +179,8 @@ export type Projectile = {
   hit: Set<number>;
   // stops at the first enemy
   single?: boolean;
+  // flies past everything but champions
+  heroes?: boolean;
   // a spell on its way back
   rainbow?: boolean;
   onHit: (world: World, target: Unit) => void;
@@ -246,6 +253,12 @@ export type GameEvent =
   | { type: "ruffed"; unit: number; from: number }
   | { type: "dream"; unit: number; seconds: number; radius: number }
   | { type: "petbite"; target: number; stun: boolean }
+  | { type: "motion"; unit: number; from: number; fast: boolean }
+  | { type: "shatter"; pos: Vec; radius: number }
+  | { type: "field"; unit: number; radius: number; seconds: number }
+  | { type: "zero"; pos: Vec; radius: number; seconds: number; after: number }
+  | { type: "rooted"; unit: number }
+  | { type: "catastrophe"; unit: number; radius: number; delay: number }
   | { type: "bought" | "sold"; unit: number; item: string }
   | { type: "blocked"; unit: number }
   | { type: "braced"; unit: number }

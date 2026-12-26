@@ -225,7 +225,7 @@ dialog p { max-width: 24em; line-height: 1.45; } dialog .credit { margin-top: 16
 }
 /* phones held sideways */
 @media (max-height: 520px) and (min-aspect-ratio: 5/4) {
-  #select { padding: 10px max(18px, env(safe-area-inset-left)) 10px; } .top h1 { font-size: 18px; } .hero { width: 48vw; padding: 0; align-self: start; } #role { display: none; } #name { font-size: min(22vh, 78px); margin-top: 0; } #title { font-size: 16px; margin-bottom: 9px; } #tabs { margin: 6px 0; position: absolute; right: 0; top: 0; }
+  #select { padding: 10px max(18px, env(safe-area-inset-left)) 10px; } .top h1 { font-size: 18px; } .hero { width: 48vw; padding: 0; align-self: start; } #role { display: none; } #name { font-size: min(18vh, 74px); margin-top: 0; } #title { font-size: 16px; margin-bottom: 7px; } #tabs { margin: 6px 0; position: absolute; right: 0; top: min(15vh, 64px); }
   .seg button, .seg span { min-height: 32px; padding: 0 11px; font-size: 14px; } #keys { margin-bottom: 7px; gap: 7px; } #keys button { width: 42px; height: 42px; border-radius: 10px; } #spell { min-height: 0; } #spell h3 { font-size: 16px; } #spell p, #lore p { font-size: 14px; line-height: 1.35; } #lore p + p { display: none; } .cost { margin-top: 3px; font-size: 14px; }
   #picks { gap: 6px; } #picks button { width: 46px; height: 58px; } #picks [aria-pressed=true] { width: 58px; height: 72px; } #picks span { display: none; } #start { min-height: 50px; font-size: 20px; padding: 0 28px; } .round { width: 40px; min-height: 40px; }
   .deck { transform: translateX(-50%) scale(.74); transform-origin: 50% 100%; bottom: 6px; } .stats { display: none; } .score { transform: translateX(-50%) scale(.8); transform-origin: 50% 0; top: 6px; } .score .faces { display: flex; }

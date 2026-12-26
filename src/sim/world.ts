@@ -2,6 +2,7 @@ import { abilityNow, champion } from "./champions";
 import { BETRAYAL_RANGE } from "./champions/alina";
 import { DRAGON_SPEED, GUARD_MANA } from "./champions/jessie";
 import { PET, petBite } from "./champions/mimi";
+import { feelMotion } from "./champions/laura";
 import { FLOWER_REACH, GARDEN_SPEED } from "./champions/wanderer";
 import { byId, canSee, dash, DIM_SIGHT, enemiesOf, gainGold, gainXp, hurt, near, R_LEVEL, settle, stun, wasTurned } from "./combat";
 import { BELL, FOG, has, START_GOLD } from "./items";
@@ -32,7 +33,7 @@ function makeUnit(world: World, kind: UnitKind, team: Team, pos: Vec, stats: Par
     slow: { amount: 0, until: 0 }, haste: { amount: 0, until: 0 }, steadyUntil: 0, stunUntil: 0, dash: null, burn: null, starburn: null,
     phase: null, scorch: null, gloom: null, eclipsed: null, dualUntil: 0, longUntil: 0, shadow: null, hiddenUntil: 0, revealedUntil: 0, dimUntil: 0,
     dragonfire: null, haunted: null, biteReady: 0, guard: null, dragonUntil: 0,
-    fragments: { count: 0, restore: 0, ready: 0 }, garden: { power: 0, until: 0 }, diedAt: -99, paws: { target: 0, count: 0 }, overdrive: { amount: 0, until: 0 }, ruffUntil: 0, dreamUntil: 0, vulnerable: null, petStun: 0, aside: null,
+    fragments: { count: 0, restore: 0, ready: 0 }, garden: { power: 0, until: 0 }, diedAt: -99, paws: { target: 0, count: 0 }, overdrive: { amount: 0, until: 0 }, ruffUntil: 0, dreamUntil: 0, vulnerable: null, petStun: 0, aside: null, rootUntil: 0, airUntil: 0, motion: { ap: 0, powerUntil: 0, less: 0, calmUntil: 0, ready: new Map(), seen: new Map() },
     blessings: [], mark: null, frenzy: { amount: 0, until: 0 }, bewitched: { by: 0, until: 0 }, feast: { total: 0, stacks: 0, until: 0 },
     hits: 0, level: 1, xp: 0, kills: 0, deaths: 0, assists: 0, lanterns: 0, dead: false, respawnAt: 0, lastHitChampionAt: -99, hurtBy: new Map(), helpedBy: new Map(), support: false, moving: false,
     ...stats,
@@ -145,6 +146,7 @@ export function step(world: World, dt: number) {
   updatePatches(world, dt);
   updateFlowers(world);
   updatePets(world, dt);
+  for (const u of world.units) if (u.champion === "laura") feelMotion(world, u);
   pushApart(world);
   world.units = world.units.filter((u) => !u.dead || u.kind !== "lantern");
 }
@@ -314,6 +316,7 @@ function face(unit: Unit, to: Vec) {
 }
 
 function walk(world: World, unit: Unit, to: Vec, dt: number) {
+  if (unit.rootUntil > world.time) { face(unit, to); return; }
   const d = dist(unit.pos, to), stride = speedOf(world, unit) * dt;
   if (d <= stride + 0.05) { if (unit.order.type === "move") unit.order = { type: "idle" }; return; }
   face(unit, to);
@@ -361,7 +364,7 @@ function updateProjectiles(world: World, dt: number) {
       continue;
     }
     if (p.single) {
-      const first = closest({ pos: p.pos }, near(world, p, p.pos, p.radius));
+      const first = closest({ pos: p.pos }, near(world, p, p.pos, p.radius).filter((u) => !p.heroes || u.kind === "champion"));
       if (first) { p.left = 0; p.onHit(world, first); }
       continue;
     }

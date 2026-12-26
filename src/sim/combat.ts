@@ -42,6 +42,14 @@ export function stun(world: World, unit: Unit, seconds: number) {
   unit.windup = null;
 }
 
+/** Feet stuck to the ground. They can still fight. */
+export function root(world: World, unit: Unit, seconds: number) {
+  if (unit.kind === "watchfire" || unit.dead) return;
+  unit.rootUntil = Math.max(unit.rootUntil, world.time + seconds);
+  unit.dash = null;
+  world.events.push({ type: "rooted", unit: unit.id });
+}
+
 // healing and shields are stronger if whoever gives them stands in a garden or carries a Kind Lantern
 const power = (world: World, from: Unit) => 1 + (from.garden.until > world.time ? from.garden.power : 0) + (has(from, "kind") ? KIND : 0);
 
@@ -75,12 +83,12 @@ export function bless(world: World, unit: Unit, b: Omit<Blessing, "until" | "rea
 
 export function dash(world: World, unit: Unit, to: Vec, speed: number) {
   const d = dist(unit.pos, to);
-  if (d < 0.05 || unit.kind === "watchfire") return;
+  if (d < 0.05 || unit.kind === "watchfire" || unit.rootUntil > world.time) return;
   unit.dash = { vx: ((to.x - unit.pos.x) / d) * speed, vz: ((to.z - unit.pos.z) / d) * speed, until: world.time + d / speed };
 }
 
 // what a spell looks like on its way back, if it wasn't something that flies
-const ECHO: Record<string, Projectile["look"]> = { alina: "star", zella: "crescent", jessie: "werewolf", wanderer: "miracle", maren: "ember", oru: "toll", mimi: "paw" };
+const ECHO: Record<string, Projectile["look"]> = { alina: "star", zella: "crescent", jessie: "werewolf", wanderer: "miracle", maren: "ember", oru: "toll", mimi: "paw", laura: "lance" };
 const ECHO_PART = 0.7;
 
 /** Rainbow Ruff: true if this spell did nothing, because the target's shield took it. */
@@ -103,7 +111,7 @@ function sendBack(world: World, unit: Unit) {
   const caster = aside && byId(world, aside.from);
   if (!aside || !caster) return;
   const { before } = aside, now = world.time, left = (until: number) => (until - now) * ECHO_PART;
-  const slowed = unit.slow !== before.slow ? { ...unit.slow } : null, stunned = unit.stunUntil > before.stunUntil ? left(unit.stunUntil) : 0, dim = unit.dimUntil > before.dimUntil ? left(unit.dimUntil) : 0;
+  const slowed = unit.slow !== before.slow ? { ...unit.slow } : null, stunned = unit.stunUntil > before.stunUntil ? left(unit.stunUntil) : 0, flying = unit.airUntil > before.airUntil, stuck = unit.rootUntil > before.rootUntil ? left(unit.rootUntil) : 0, dim = unit.dimUntil > before.dimUntil ? left(unit.dimUntil) : 0;
   const fires = (["burn", "starburn", "scorch", "dragonfire"] as const).flatMap((key) => { const f = unit[key]; return f && f !== before[key] ? [{ key, perSecond: f.perSecond * ECHO_PART, seconds: f.until - now }] : []; });
   Object.assign(unit, before);
   if (unit.dead || caster.dead) return;
@@ -113,7 +121,8 @@ function sendBack(world: World, unit: Unit) {
       if (aside.amount) hurt(w, unit, u, aside.amount * ECHO_PART, true, aside.kind, "basic");
       if (u.dead) return;
       if (slowed) slow(w, u, slowed.amount * ECHO_PART, slowed.until - now);
-      if (stunned) stun(w, u, stunned);
+      if (stunned) { stun(w, u, stunned); if (flying) u.airUntil = w.time + stunned; }
+      if (stuck) root(w, u, stuck);
       if (dim) u.dimUntil = w.time + dim;
       if (aside.bewitch) u.bewitched = { by: unit.id, until: w.time + aside.bewitch * ECHO_PART };
       for (const f of fires) u[f.key] = { source: unit.id, perSecond: f.perSecond, until: w.time + f.seconds };
@@ -138,6 +147,7 @@ export function hurt(world: World, source: Unit, target: Unit, amount: number, b
   }
   let left = amount * (kind === "physical" && via === "attack" && has(source, "maul") ? 100 / (100 + target.armor * (1 - MAUL)) : resist(target, kind));
   if (duel && has(source, "sickle") && target.hp < target.maxHp * SICKLE.below) left *= 1 + SICKLE.more;
+  if (target.motion.calmUntil > world.time && kind !== "true") left *= 1 - target.motion.less;
   target.hurtAt = world.time;
   if (target.kind === "watchfire") {
     // the fire is hard to put out without lanterns next to it
@@ -204,6 +214,8 @@ function die(world: World, unit: Unit, killer: Unit) {
   unit.casting = unit.windup = unit.dash = unit.burn = unit.starburn = unit.mark = unit.scorch = unit.gloom = unit.eclipsed = unit.shadow = unit.dragonfire = unit.haunted = unit.guard = unit.foxfire = unit.vulnerable = null;
   unit.ruffUntil = unit.dreamUntil = unit.overdrive.until = 0;
   unit.paws = { target: 0, count: 0 };
+  unit.ap -= unit.motion.ap;
+  unit.motion.ap = unit.motion.powerUntil = unit.motion.calmUntil = unit.rootUntil = unit.airUntil = 0;
   unit.order = { type: "idle" };
   unit.blessings = [];
   if (unit.dragonUntil > world.time) { unit.dragonUntil = 0; world.events.push({ type: "human", unit: unit.id }); }

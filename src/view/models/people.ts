@@ -780,3 +780,100 @@ export function buildMimi(): Rig {
     },
   };
 }
+
+/** The orb Laura keeps her spare motion in. */
+export function buildCore(size: number) {
+  const root = new THREE.Group(), ball = new THREE.Mesh(new THREE.SphereGeometry(size, 30, 20), new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uTime: { value: 0 }, uPower: { value: 1 } },
+    vertexShader: "varying vec3 vN, vE, vP; void main(){ vP = position; vN = normalize(normalMatrix * normal); vec4 mv = modelViewMatrix * vec4(position, 1.); vE = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }",
+    fragmentShader: `varying vec3 vN, vE, vP; uniform float uTime, uPower;
+      void main(){ float rim = pow(1. - abs(dot(vN, vE)), 2.), a = atan(vP.z, vP.x), swirl = pow(.5 + .5 * sin(a * 3. + vP.y * ${(26 / size / 10).toFixed(1)} - uTime * 5.), 4.);
+        vec3 c = mix(vec3(.45, .16, 1.), vec3(.86, .72, 1.), rim) * (.35 + rim * 1.5) + vec3(.55, .8, 1.) * swirl * .7; gl_FragColor = vec4(c * uPower, 1.); }` }));
+  const heart = halo("#ffffff", size * 1.5, 0.95), glow = halo("#a35cff", size * 6, 0.55), hoops = [0, 1].map((i) => { const h = new THREE.Mesh(new THREE.TorusGeometry(size * (1.35 + i * 0.35), size * 0.035, 6, 50), shining(i ? "#7fd4ff" : "#d0a4ff", 0.9)); root.add(h); return h; });
+  root.add(ball, heart, glow);
+  return { root, move(time: number, power: number) {
+    const u = (ball.material as THREE.ShaderMaterial).uniforms; u.uTime.value = time; u.uPower.value = power;
+    heart.material.opacity = Math.min(1, 0.8 * power); glow.material.opacity = Math.min(1, 0.45 * power); hoops.forEach((h, i) => { h.rotation.set(time * (1.3 + i), time * (0.9 - i * 1.7), 0); (h.material as THREE.MeshBasicMaterial).opacity = Math.min(1, 0.8 * power); });
+  } };
+}
+
+export function buildLaura(): Rig {
+  const { root, inner } = body(1.5), p = person("laura"), wind = drift(p.model), orb = buildCore(0.055), light = new THREE.PointLight("#b07bff", 4, 7, 1.8), silver = mat("#c4c8d8", { metal: 1, rough: 0.18 });
+  inner.add(p.model, orb.root, light);
+  p.grip("Right", 0.3); p.grip("Left", 0.2);
+  // her eyes have been full of light since that night
+  p.model.traverse((o) => { if (!(o instanceof THREE.SkinnedMesh)) return; const m = o.material as THREE.MeshStandardMaterial; if (m.name === "eyes") { const own = m.clone(); own.emissive.set("#c79bff"); own.emissiveMap = m.map; own.emissiveIntensity = 1.5; o.material = own; } });
+  // hair with a little light of its own
+  p.model.traverse((o) => { if (!(o instanceof THREE.SkinnedMesh)) return; const m = o.material as THREE.MeshStandardMaterial; if (o.name.startsWith("locks") || m.name === "locks") { const own = m.clone(); own.emissive.set("#8d86b4"); own.emissiveMap = m.map; own.emissiveIntensity = 0.3; own.onBeforeCompile = m.onBeforeCompile; own.customProgramCacheKey = m.customProgramCacheKey; o.material = own; } });
+  const rings = [[0.17, 0.011], [0.24, 0.0135], [0.18, 0.0105], [0.105, 0.008]].map(([r, t], i) => { const o = mesh(new THREE.TorusGeometry(r, t, 12, 60), silver, inner); o.scale.z = 1.9; const line = new THREE.Mesh(new THREE.TorusGeometry(r - t * 0.9, t * 0.18, 6, 60), shining(i % 2 ? "#7fd4ff" : "#b583ff", 0.9)); o.add(line); return o; });
+  // broken stone that forgot to fall
+  const rubble = Array.from({ length: 9 }, (_, i) => { const s = mesh(boulder(0.05 + noise(i, 1) * 0.06, 0.05 + noise(i, 2) * 0.05, 0.04 + noise(i, 3) * 0.05, i + 4, 3), stone({ color: "#a8a4ac", scale: 2.4 }), inner); s.visible = false; return s; });
+
+  let lean = 0, power = 1, spin = 0, open = 0;
+  const hand = new THREE.Vector3(), core = new THREE.Vector3(0.4, 1.3, 0.2), cloud = new THREE.Vector3(-0.4, 1.3, 0.2), want = new THREE.Vector3(), last = new THREE.Vector3();
+  return {
+    root, height: 2.9,
+    update(dt, s) {
+      const T = s.time, breathe = Math.sin(T * 1.25), alive = 1 - s.dead;
+      p.sample("idle", T * 0.7, 1);
+      lean = ease(lean, s.moving, 6, dt);
+      // she floats, one knee up
+      for (const [side, k, bend] of [["Left", 1, 0.08], ["Right", -1, 0.62]] as const) {
+        p.point(`thigh${side}`, v(-0.02 * k, -1, 0.06 + bend * 0.75 - lean * 0.5), 1);
+        p.point(`shin${side}`, v(-0.04 * k, -1, -0.06 - bend * 1.25 - lean * (0.55 + bend) + breathe * 0.02 * k), 1);
+        p.bones[`foot${side}`].quaternion.identity(); p.turn(`foot${side}`, 0.75 + lean * 0.12, 0, 0);
+      }
+      p.turn("spine", lean * 0.3 - 0.02, 0); p.turn("chest", lean * 0.06 + breathe * 0.012, 0);
+
+      const mix = (from: THREE.Vector3, k: number, x: number, y: number, z: number) => from.multiplyScalar(1 - k).add(v(x, y, z).multiplyScalar(k)).normalize();
+      let rUp = v(-0.62, -0.74, 0.12 - lean * 0.5), rLow = v(-0.62, 0.42 + breathe * 0.04 - lean * 0.7, 0.55 - lean * 0.7), lUp = v(0.64, -0.7, 0.14 - lean * 0.3), lLow = v(0.66, 0.24 + breathe * 0.05 - lean * 0.3, 0.6 - lean * 0.3), bright = 1, wide = 0, turn = 1;
+      if (s.portrait) { rUp = v(-0.74, -0.62, 0.16); rLow = v(-0.72, 0.52 + breathe * 0.03, 0.4); lUp = v(0.78, -0.58, 0.16); lLow = v(0.82, 0.3 + breathe * 0.03, 0.4); }
+      if (s.swing >= 0) { const back = smooth(0, 0.34, s.swing), go = smooth(0.36, 0.54, s.swing), k = back * (1 - smooth(0.74, 1, s.swing)); rUp = mix(rUp, k, -0.7 + go * 0.55, 0.1 - go * 0.1, -0.2 + go * 1.2); rLow = mix(rLow, k, -0.2, 0.8 - go * 0.75, -0.1 + go * 1.2); p.turn("spine", go * 0.08 * k, (-0.3 * back + 0.6 * go) * k); turn += k * 3; }
+      if (s.cast) {
+        const t = Math.min(1, s.cast.t), up = smooth(0, 0.28, t), go = smooth(0.34, 0.5, t), k = up * (1 - smooth(0.76, 1, t));
+        // throws the whole orb forward
+        if (s.cast.key === "q") { lUp = mix(lUp, k, 0.5 - go * 0.35, -0.05, -0.2 + go * 1.2); lLow = mix(lLow, k, 0.1, 0.75 - go * 0.7, -0.1 + go * 1.2); rUp = mix(rUp, k, -0.75, -0.2, -0.3); p.turn("spine", go * 0.12 * k, (0.35 * up - 0.75 * go) * k); }
+        if (s.cast.key === "w") { rUp = mix(rUp, k, -0.95, 0.1, 0.1); rLow = mix(rLow, k, -0.8, 0.55, 0.2); lUp = mix(lUp, k, 0.95, 0.1, 0.1); lLow = mix(lLow, k, 0.8, 0.55, 0.2); wide = k; turn += k * 5; }
+        // presses the air flat
+        if (s.cast.key === "e") { lUp = mix(lUp, k, 0.35, 0.5 - go * 0.7, 0.75); lLow = mix(lLow, k, 0.05, 0.75 - go * 1.3, 0.8); rUp = mix(rUp, k, -0.35, 0.5 - go * 0.7, 0.75); rLow = mix(rLow, k, -0.05, 0.75 - go * 1.3, 0.8); p.turn("spine", (-0.1 * up + 0.28 * go) * k, 0); }
+        if (s.cast.key === "r") { rUp = mix(rUp, k, -0.5, 0.85, 0.1); rLow = mix(rLow, k, -0.22, 1, 0.1); lUp = mix(lUp, k, 0.5, 0.85, 0.1); lLow = mix(lLow, k, 0.22, 1, 0.1); p.turn("spine", -0.2 * k, 0); wide = k; turn += k * 7; }
+        bright += k * 1.1;
+      }
+      p.point("armRight", rUp); p.point("forearmRight", rLow); p.point("armLeft", lUp); p.point("forearmLeft", lLow);
+      if (s.stunned) p.turn("head", 0.2 + Math.sin(T * 6) * 0.08, Math.sin(T * 4) * 0.2);
+      if (s.portrait) p.face(0.02 + Math.sin(T * 0.45) * 0.08, -0.02 + Math.sin(T * 0.7) * 0.02, 1); else p.face(0, s.cast?.key === "r" ? -0.3 : 0.05, 0.8);
+
+      wind.uTime.value = T;
+      const speed = root.position.clone().sub(last).length() / Math.max(dt, 0.001);
+      last.copy(root.position);
+      wind.uTrail.value = ease(wind.uTrail.value, s.portrait ? 0.1 : Math.min(1, speed / 7), 4, dt);
+      wind.uSide.value = ease(wind.uSide.value, s.portrait ? 0.2 + Math.sin(T * 0.8) * 0.12 : 0.05, 2, dt);
+
+      p.model.updateMatrixWorld(true);
+      M.copy(inner.matrixWorld).invert();
+      power = ease(power, bright, 9, dt); spin += dt * turn; open = ease(open, wide, 8, dt);
+      hand.setFromMatrixPosition(p.bones.middle1Left.matrixWorld).applyMatrix4(M);
+      core.lerp(want.copy(hand).add(DIR.set(0.03, 0.12, 0.04)), 1 - Math.exp(-(s.portrait ? 30 : 14) * dt));
+      orb.root.position.copy(core); orb.root.scale.setScalar(Math.max(0.01, (0.8 + power * 0.25) * alive)); orb.move(T, power * alive);
+      light.position.copy(core); light.intensity = (s.portrait ? 0.3 : 3.4) * power * alive;
+      // the rings hang in the air by her other hand, and circle all of her when she casts
+      hand.setFromMatrixPosition(p.bones.middle1Right.matrixWorld).applyMatrix4(M);
+      cloud.lerp(want.copy(hand), 1 - Math.exp(-(s.portrait ? 30 : 10) * dt));
+      rings.forEach((o, i) => {
+        const t = i / 3, bob = Math.sin(T * 1.3 + i * 1.4) * 0.02, k = 1 - open;
+        o.position.set((cloud.x - 0.24 + t * 0.34) * k, (cloud.y - 0.02 + Math.sin(t * Math.PI) * 0.14 + t * 0.12 + bob) * k + (0.55 + i * 0.34) * open, (cloud.z + 0.02 - t * 0.12) * k);
+        o.rotation.set(0.25 * k + (Math.PI / 2 + Math.sin(T * 3 + i) * 0.14) * open, (0.9 + i * 0.12) * k + Math.sin(spin * 0.7 + i) * 0.25, spin * (i % 2 ? 0.8 : -0.8));
+        o.scale.set(1, 1, 2.3).multiplyScalar(Math.max(0.01, (1 + open * [2.1, 1.5, 1.8, 2.6][i]) * alive)); if (s.dead > 0.02) o.position.y = Math.max(0.03, o.position.y - s.dead * 1.4);
+      });
+      rubble.forEach((o, i) => {
+        o.visible = s.portrait === true;
+        if (!o.visible) return;
+        const side = i % 2 ? 1 : -1, x = side * (0.5 + noise(i, 5) * 0.75); o.position.set(x + Math.sin(T * 0.23 + i) * 0.05, 0.15 + (i / 9) * 1.75 + Math.sin(T * 0.7 + i) * 0.05, -0.55 - noise(i, 6) * 0.5); o.rotation.set(T * 0.2 + i, T * 0.14 + i * 2, 0);
+      });
+
+      const fall = smooth(0, 0.55, s.dead), hover = 0.17 + breathe * 0.035;
+      inner.position.y = hover * (1 - fall) + fall * 0.14 - Math.max(0, s.dead - 0.7) * 1.2;
+      inner.rotation.x = -fall * 1.5;
+    },
+  };
+}

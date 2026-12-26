@@ -79,5 +79,6 @@ export const BUILDS: Record<string, string[]> = {
   alina: ["cup", "pilgrim", "foxfire", "kind", "crown", "mirror"],
   maren: ["nettle", "runner", "kestrel", "sickle", "hook", "standing"],
   mimi: ["kestrel", "runner", "sickle", "hook", "maul", "mirror"],
+  laura: ["standing", "pilgrim", "foxfire", "bell", "crown", "fog"],
   oru: ["standing", "iron", "bell", "foxfire", "fog", "thorns"],
 };

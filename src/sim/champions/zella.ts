@@ -89,7 +89,7 @@ export const zella: Champion = {
     "She would do it again. One hand burns, the other one freezes, and when she brings them together the whole moor looks up.",
   ],
   stats: { maxHp: 624, damage: 51, range: 7.7, attackEvery: 1.6, speed: 6.1, armor: 24, magicResist: 30, hpRegen: 5.5, maxMana: 460, manaRegen: 9, radius: 0.75, ranged: true },
-  growth: { maxHp: 102, maxMana: 46, hpRegen: 0.55, manaRegen: 0.9, damage: 3, attackSpeed: 0.02, armor: 4.5, magicResist: 1.3, ap: 5 },
+  growth: { maxHp: 114, maxMana: 46, hpRegen: 0.55, manaRegen: 0.9, damage: 3, attackSpeed: 0.02, armor: 4.5, magicResist: 1.3, ap: 8 },
   passive: { name: "Opposition", text: "Every spell switches her between sun and moon. Hit an enemy with both within 4 seconds and an Eclipse strikes them." },
   abilities: {
     q: {
