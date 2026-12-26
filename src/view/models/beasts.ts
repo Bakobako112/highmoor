@@ -2,12 +2,17 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { clone } from "three/examples/jsm/utils/SkeletonUtils.js";
 
-export type Kind = "wolf" | "fox" | "werewolf" | "bird" | "bat" | "dragon";
+export type Kind = "wolf" | "fox" | "werewolf" | "bird" | "bat" | "dragon" | "sparrow";
 const kinds = new Map<Kind, THREE.Object3D>();
 export const spiritTime = { value: 0 };
 
 export async function loadBeasts(progress: (part: number) => void) {
   const g = await new GLTFLoader().loadAsync("models/beasts.glb", (e) => progress(e.total ? Math.min(1, e.loaded / e.total) : 0.5));
+  for (const o of [...g.scene.children]) kinds.set(o.name as Kind, o);
+}
+
+export async function loadSparrow() {
+  const g = await new GLTFLoader().loadAsync("models/sparrow.glb");
   for (const o of [...g.scene.children]) kinds.set(o.name as Kind, o);
 }
 
@@ -75,10 +80,14 @@ function mould(m: THREE.ShaderMaterial) {
 export type Beast = { root: THREE.Group; bones: Record<string, THREE.Bone>; fade: (solid: number) => void; move: (time: number, how: { run?: number; bite?: number; flap?: number; glide?: number; rear?: number }) => void };
 
 export function buildBeast(kind: Exclude<Kind, "bat">, tint = TINT, edge = EDGE): Beast {
-  const root = new THREE.Group(), model = clone(kinds.get(kind)!), material = spirit(tint, edge), bones: Record<string, THREE.Bone> = {}, home: Record<string, THREE.Vector3> = {}, skins: THREE.SkinnedMesh[] = [];
+  const root = new THREE.Group(), model = clone(kinds.get(kind)!), material = spirit(tint, edge), alive = kind === "sparrow", bones: Record<string, THREE.Bone> = {}, home: Record<string, THREE.Vector3> = {}, skins: THREE.SkinnedMesh[] = [];
   model.traverse((o) => {
     if ((o as THREE.Bone).isBone) { const name = o.name.replace(/_\d+$/, ""); bones[name] = o as THREE.Bone; home[name] = o.position.clone(); }
-    if (o instanceof THREE.SkinnedMesh) { o.material = material; o.frustumCulled = false; o.renderOrder = 4; skins.push(o); }
+    if (o instanceof THREE.SkinnedMesh) {
+      o.frustumCulled = false;
+      if (alive) { o.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide }); o.castShadow = true; return; }
+      o.material = material; o.renderOrder = 4; skins.push(o);
+    }
   });
   for (const o of skins) {
     const under = new THREE.SkinnedMesh(o.geometry, mould(material));
@@ -139,6 +148,7 @@ export function buildBeast(kind: Exclude<Kind, "bat">, tint = TINT, edge = EDGE)
     },
   };
   gait.wolf = gait.fox = gait.hound;
+  gait.sparrow = gait.bird;
   const step = gait[kind];
   step(0, {});
   return { root, bones, fade(solid) { material.uniforms.uSolid.value = solid; root.visible = solid > 0.01; }, move: step };

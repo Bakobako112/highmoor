@@ -56,7 +56,7 @@ export const alina: Champion = {
   ],
   stats: { maxHp: 560, damage: 52, range: far(550), attackEvery: 1 / 0.625, speed: 6.1, armor: 22, magicResist: 30, hpRegen: 5.5, maxMana: 440, manaRegen: 8, radius: 0.75, ranged: true },
   growth: { maxHp: 104, maxMana: 48, hpRegen: 0.55, manaRegen: 0.8, damage: 3, attackSpeed: 0.02, armor: 4.5, magicResist: 1.3 },
-  perGold: { ap: 2 },
+  perGold: { ap: 3 },
   passive: { name: "Falling Stars", text: "When her abilities hurt an enemy champion, a star falls on them for true damage and marks them for 4 seconds. Her next ability uses up the mark for extra damage." },
   abilities: {
     q: {
@@ -84,10 +84,10 @@ export const alina: Champion = {
       fire(world, unit, aim) {
         const k = rank(unit.level);
         for (const u of withFriend(world, unit, aim, W.range)) {
-          shield(world, u, W.shield[k] + unit.ap * 0.45, 3);
+          shield(world, u, W.shield[k] + unit.ap * 0.45, 3, unit);
           bless(world, u, {
             name: "wish", seconds: 5, left: 3, every: 0.6, via: ["attack", "basic"],
-            onHit: (w, holder) => heal(w, holder, W.heal[k] + unit.ap * 0.12),
+            onHit: (w, holder) => heal(w, holder, W.heal[k] + unit.ap * 0.12, undefined, unit),
           });
         }
       },
@@ -103,7 +103,7 @@ export const alina: Champion = {
           onHit(w, holder, target) {
             hurt(w, holder, target, E.hit[k] + unit.ap * 0.2, true, "magic");
             if (holder === unit) fallingStar(w, unit, target, cast);
-            heal(w, holder, E.heal[k] + unit.ap * 0.1, { seconds: 3 });
+            heal(w, holder, E.heal[k] + unit.ap * 0.1, { seconds: 3 }, unit);
           },
         });
       },

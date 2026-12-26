@@ -1,0 +1,19 @@
+{
+  "shape": {
+    "macrodetails/universal-female-child-averagemuscle-averageweight": 0.82,
+    "macrodetails/universal-female-baby-averagemuscle-averageweight": 0.18,
+    "macrodetails/caucasian-female-child": 0.82,
+    "macrodetails/caucasian-female-baby": 0.18,
+    "head/head-round": 0.35, "head/head-age-decr": 0.4, "chin/chin-triangle": 0.1, "chin/chin-prominent-decr": 0.2,
+    "cheek/l-cheek-volume-incr": 0.45, "cheek/r-cheek-volume-incr": 0.45, "cheek/l-cheek-bones-decr": 0.3, "cheek/r-cheek-bones-decr": 0.3,
+    "nose/nose-point-up": 0.3, "nose/nose-scale-horiz-decr": 0.25, "nose/nose-scale-vert-decr": 0.3, "nose/nose-hump-decr": 0.3,
+    "mouth/mouth-angles-up": 0.65, "mouth/mouth-scale-horiz-incr": 0.08,
+    "eyes/l-eye-scale-incr": 0.7, "eyes/r-eye-scale-incr": 0.7, "eyes/l-eye-height2-incr": 0.3, "eyes/r-eye-height2-incr": 0.3, "eyebrows/eyebrows-angle-up": 0.5, "eyebrows/eyebrows-trans-up": 0.3
+  },
+  "style": {
+    "outfit": "wanderer", "bare": true,
+    "skin": "young_caucasian_female/textures/young_lightskinned_female_diffuse2.png", "tone": "#e0b59c", "lips": "#c47c74", "freckles": 60,
+    "eyes": "brownlight_eye.png", "iris": [1.12, 0.98, 0.62], "brows": "eyebrow006", "brow": "#b8955f", "lash": "#7a5a38", "hairstyle": "long01", "hair": "#d9b676", "tips": "#ecd6a0",
+    "dress": "#344f3a", "linen": "#e6d9bb", "cloak": "#50664f", "leather": "#5e412c", "stockings": "#e2d2ab", "shoes": "#6b4229"
+  }
+}

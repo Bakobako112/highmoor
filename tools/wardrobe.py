@@ -122,7 +122,7 @@ if "iris" in S: a = np.asarray(iris, float).copy(); a[..., :3] = np.clip(a[..., 
 m = to_mesh(p, uv, faces, w)
 if "eye_glow" in S: m["c"] = np.where(m["p"][:, :1] < 0, (rgb(S["eye_glow"][0]) / 255) ** 2.2, (rgb(S["eye_glow"][1]) / 255) ** 2.2)
 add("eyes", m, {"alphaMode": "BLEND", "pbrMetallicRoughness": {"baseColorTexture": image(iris, 92), "metallicFactor": 0, "roughnessFactor": 0.06}})
-for kind, name, texture, colour in (("eyebrows", S["brows"], f"{S['brows']}.png", S["brow"]), ("eyelashes", "eyelashes02", "eyelashes02.png", "#2a160e")):
+for kind, name, texture, colour in (("eyebrows", S["brows"], f"{S['brows']}.png", S["brow"]), ("eyelashes", "eyelashes02", "eyelashes02.png", S.get("lash", "#2a160e"))):
     p, uv, faces, w = proxy(kind, name)
     add(kind, to_mesh(p, uv, faces, w), {"alphaMode": "BLEND", "doubleSided": True, "pbrMetallicRoughness": {"baseColorTexture": image(recolour(f"{PROXY}/{kind}/{name}/textures/{texture}", colour, 0.8, 1.2, 512)), "metallicFactor": 0, "roughnessFactor": 0.8}})
 def fade_hair(p):
@@ -263,11 +263,11 @@ centre = lambda f: tp[f].mean(0)
 waist, collar, knee, ankle = y_of("upperleg01.L") + 0.85, y_of("neck01") - 0.32, y_of("lowerleg01.L"), y_of("foot.L")
 arms_w, hand_w = part_of(tw, "arm", "forearm", "hand", "shoulder"), part_of(tw, "hand", "thumb", "index", "middle", "ring", "pinky")
 
-def tube(path, radius, squash, bone_weights, material, name, turns, sides=14, lumps=1):
+def tube(path, radius, squash, bone_weights, material, name, turns, sides=14, lumps=1, ref=(0, 1, 0)):
     path = np.array(path); n = len(path); closed = np.allclose(path[0], path[-1]); p, flat, pairs = [], [], []
     for i in range(n):
         t = path[(i + 1) % (n - 1) if closed else min(i + 1, n - 1)] - path[(i - 1) % (n - 1) if closed else max(i - 1, 0)]; t /= np.linalg.norm(t)
-        side = np.cross(t, [0, 1, 0]); side /= np.linalg.norm(side); up = np.cross(side, t)
+        side = np.cross(t, ref); side /= np.linalg.norm(side); up = np.cross(side, t)
         for k in range(sides):
             a = k / sides * tau; r = radius[i] if np.ndim(radius) else radius
             wob = 1 + lumps * (0.16 * np.sin(a * 3 + i * 0.7) + 0.1 * np.sin(a * 5 - i * 0.31))

@@ -2,9 +2,10 @@
 import { champion, CHAMPIONS } from "../src/sim/champions";
 import { playMatch } from "./play";
 
-// every four of the five, split in two every way, on both sides
+// every four of the champions, split in two every way, on both sides
 const ALL = CHAMPIONS.map((c) => c.id);
-const MATCHES = ALL.flatMap((out) => { const [a, b, c, d] = ALL.filter((id) => id !== out); return [[[a, b], [c, d]], [[a, c], [b, d]], [[a, d], [b, c]]].flatMap(([x, y]) => [[x, y], [y, x]]); });
+const FOURS = ALL.flatMap((a, i) => ALL.slice(i + 1).flatMap((b, j) => ALL.slice(i + j + 2).flatMap((c, k) => ALL.slice(i + j + k + 3).map((d) => [a, b, c, d]))));
+const MATCHES = FOURS.flatMap(([a, b, c, d]) => [[[a, b], [c, d]], [[a, c], [b, d]], [[a, d], [b, c]]].flatMap(([x, y]) => [[x, y], [y, x]]));
 const each = Number(process.argv[2] ?? 8);
 // try numbers without editing files: npx vite-node tests/balance.ts 8 '{"maren":{"perGold":{"damage":3}}}'
 for (const [id, change] of Object.entries(JSON.parse(process.argv[3] ?? "{}") as Record<string, Record<string, object>>)) for (const [key, v] of Object.entries(change)) Object.assign((champion(id) as unknown as Record<string, object>)[key], v);

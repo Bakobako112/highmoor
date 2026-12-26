@@ -3,6 +3,7 @@ import { alina } from "./alina";
 import { maren } from "./maren";
 import { jessie } from "./jessie";
 import { oru } from "./oru";
+import { wanderer } from "./wanderer";
 import { zella } from "./zella";
 
 export type Ability = {
@@ -30,6 +31,8 @@ export type Champion = {
   lore: string[];
   // put an image here to use it as splash art, otherwise the 3D model is shown
   splash?: string;
+  // the person in it stands right of the middle, move them over
+  splashShift?: boolean;
   stats: Pick<Unit, "maxHp" | "damage" | "range" | "attackEvery" | "speed" | "armor" | "magicResist" | "hpRegen" | "radius" | "ranged"> & Partial<Pick<Unit, "maxMana" | "manaRegen">>;
   // which half comes first, for champions who switch
   phase?: Phase;
@@ -41,9 +44,11 @@ export type Champion = {
   onAttack: (world: World, unit: Unit, target: Unit) => void;
   // what the computer casts on this target right now, if anything
   think: (world: World, unit: Unit, target: Unit, distance: number) => Key | null;
+  // supports: what a friend needs right now, and where. they also stay close to that friend
+  care?: (world: World, unit: Unit) => { key: Key; aim: Vec } | null;
 };
 
-export const CHAMPIONS: Champion[] = [jessie, zella, alina, maren, oru];
+export const CHAMPIONS: Champion[] = [wanderer, jessie, zella, alina, maren, oru];
 export const champion = (id: string) => CHAMPIONS.find((c) => c.id === id)!;
 
 export function abilityNow(world: World, unit: Unit, key: Key): Ability {

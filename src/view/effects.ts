@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { Vec } from "../sim/types";
 import { crescentShape, glow, halo, light, mat, mesh, noise, starShape } from "./kit";
+import { LEAF } from "./life";
 import { boulder, flame, stone, sunDisc } from "./surface";
 
 type Effect = { object: THREE.Object3D; age: number; life: number; update: (t: number, dt: number) => void };
@@ -259,8 +260,24 @@ export function createEffects(scene: THREE.Scene) {
     sparks({ x: at.x, z: at.z }, height, "#b49bff", 14, 6, 0.6, 0.26);
   }
 
+  /** Petals and leaves that whirl up and away. */
+  function petals(pos: Vec, count: number, radius: number, high = 3) {
+    for (let i = 0; i < count; i++) {
+      const m = plain(LEAF, mat(["#fff0cf", "#a6e04a", "#ffd98a", "#d8f5a8"][i % 4], { glow: 0.8, double: true })), a0 = i * 2.4, r0 = radius * Math.sqrt((i + 0.5) / count), size = 0.16 + noise(i, 4) * 0.16;
+      add(m, 1.1 + noise(i, 2) * 0.9, (t) => { const a = a0 + t * 2.6, r = r0 * (0.5 + t * 0.7); m.position.set(pos.x + Math.cos(a) * r, 0.2 + t * high * (0.6 + noise(i, 3) * 0.6), pos.z + Math.sin(a) * r); m.rotation.set(t * 5 + i, a, t * 4); m.scale.setScalar(size * Math.sin(Math.PI * Math.min(1, t + 0.08))); });
+    }
+  }
+
   return {
-    starfall, wish, beam, sky, eclipse,
+    starfall, wish, beam, sky, eclipse, petals,
+    /** Somebody was about to fall, or just got up again. */
+    life(at: THREE.Vector3, big: boolean) {
+      const g = new THREE.Group(), wide = column("#a6e04a", 1), core = column("#fff6d0", 1);
+      g.add(wide, core);
+      add(g, big ? 1.7 : 1.1, (t) => { const w = Math.sin(Math.min(1, t * 3) * Math.PI * 0.5) * (1 - t * 0.5); g.position.set(at.x, 0.3, at.z); wide.scale.set((big ? 5 : 3.4) * w + 0.01, big ? 20 : 12, 1); core.scale.set((big ? 1.8 : 1.2) * w + 0.01, big ? 18 : 10, 1); wide.material.opacity = 0.75 * (1 - t); core.material.opacity = 0.9 * (1 - t) ** 1.4; });
+      burst({ x: at.x, z: at.z }, big ? 4 : 2.6, "#c8f07a");
+      petals({ x: at.x, z: at.z }, big ? 30 : 18, big ? 2.6 : 1.6, big ? 5 : 3);
+    },
     /** Claw or tooth marks that flash across someone. */
     claws(at: THREE.Vector3, height: number, size: number, color: string) {
       const g = new THREE.Group(), lean = Math.random() > 0.5 ? 1 : -1, marks = [-1, 0, 1].map((k) => { const m = plain(SHAPES.claw, light(k ? color : "#ffffff", 0.9)); m.position.x = k * 0.34; m.material.depthTest = false; g.add(m); return m; });

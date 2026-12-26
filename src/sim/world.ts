@@ -1,6 +1,7 @@
 import { abilityNow, champion } from "./champions";
 import { BETRAYAL_RANGE } from "./champions/alina";
 import { DRAGON_SPEED, GUARD_MANA } from "./champions/jessie";
+import { FLOWER_REACH, GARDEN_SPEED } from "./champions/wanderer";
 import { byId, canSee, dash, DIM_SIGHT, enemiesOf, gainGold, gainXp, hurt, near, R_LEVEL } from "./combat";
 import { direction, dist, HEARTH, HEARTH_RADIUS, keepInside, laneZ, WATCHFIRE } from "./map";
 import { KEYS, type Key, type Team, type Unit, type UnitKind, type Vec, type World } from "./types";
@@ -27,8 +28,9 @@ function makeUnit(world: World, kind: UnitKind, team: Team, pos: Vec, stats: Par
     slow: { amount: 0, until: 0 }, haste: { amount: 0, until: 0 }, steadyUntil: 0, stunUntil: 0, dash: null, burn: null, starburn: null,
     phase: null, scorch: null, gloom: null, eclipsed: null, dualUntil: 0, longUntil: 0, shadow: null, hiddenUntil: 0, revealedUntil: 0, dimUntil: 0,
     dragonfire: null, haunted: null, biteReady: 0, guard: null, dragonUntil: 0,
+    fragments: { count: 0, restore: 0, ready: 0 }, garden: { power: 0, until: 0 }, diedAt: -99,
     blessings: [], mark: null, frenzy: { amount: 0, until: 0 }, bewitched: { by: 0, until: 0 }, feast: { total: 0, stacks: 0, until: 0 },
-    hits: 0, level: 1, xp: 0, kills: 0, deaths: 0, assists: 0, lanterns: 0, dead: false, respawnAt: 0, lastHitChampionAt: -99, hurtBy: new Map(), moving: false,
+    hits: 0, level: 1, xp: 0, kills: 0, deaths: 0, assists: 0, lanterns: 0, dead: false, respawnAt: 0, lastHitChampionAt: -99, hurtBy: new Map(), helpedBy: new Map(), support: false, moving: false,
     ...stats,
   };
   world.units.push(unit);
@@ -40,14 +42,14 @@ const listOf = (side: Side) => (typeof side === "string" ? [side] : side);
 
 export function createWorld(champions: [Side, Side], seed = 1): World {
   const world: World = {
-    time: 0, nextId: 1, units: [], projectiles: [], rings: [], patches: [], timers: [], events: [],
+    time: 0, nextId: 1, units: [], projectiles: [], rings: [], patches: [], flowers: [], timers: [], events: [],
     wave: 0, nextWave: 2, winner: null, rng: seeded(seed),
   };
   for (const team of [0, 1] as Team[]) {
     const side = listOf(champions[team]);
     side.forEach((id, i) => {
       const c = champion(id), spot = { x: HEARTH[team].x, z: HEARTH[team].z + (i - (side.length - 1) / 2) * 3 };
-      makeUnit(world, "champion", team, spot, { champion: id, ...c.stats, phase: c.phase ?? null, growth: c.growth, perGold: c.perGold });
+      makeUnit(world, "champion", team, spot, { champion: id, ...c.stats, phase: c.phase ?? null, support: c.care !== undefined, growth: c.growth, perGold: c.perGold });
     });
     // a fire that two champions can reach has to last longer
     makeUnit(world, "watchfire", team, WATCHFIRE[team], { maxHp: 1100 + side.length * 1200, damage: 105, range: 9.5, attackEvery: 1.1, armor: 20, magicResist: 20, radius: 1.7, speed: 0, ranged: true });
@@ -132,6 +134,7 @@ export function step(world: World, dt: number) {
   updateProjectiles(world, dt);
   updateRings(world, dt);
   updatePatches(world, dt);
+  updateFlowers(world);
   pushApart(world);
   world.units = world.units.filter((u) => !u.dead || u.kind !== "lantern");
 }
@@ -164,7 +167,7 @@ function respawn(world: World, unit: Unit) {
   world.events.push({ type: "respawn", unit: unit.id });
 }
 
-function closest(unit: Unit, list: Unit[]): Unit | undefined {
+function closest(unit: { pos: Vec }, list: Unit[]): Unit | undefined {
   let best: Unit | undefined, bestD = Infinity;
   for (const u of list) { const d = dist(u.pos, unit.pos); if (d < bestD) { best = u; bestD = d; } }
   return best;
@@ -191,7 +194,7 @@ function fireBrain(world: World, unit: Unit) {
 export function speedOf(world: World, unit: Unit) {
   const slowed = unit.slow.until > world.time ? unit.slow.amount : 0;
   const hasted = unit.haste.until > world.time ? unit.haste.amount : 0;
-  return unit.speed * (1 - slowed) * (1 + hasted + (unit.guard?.speed ?? 0) + (unit.dragonUntil > world.time ? DRAGON_SPEED : 0));
+  return unit.speed * (1 - slowed) * (1 + hasted + (unit.guard?.speed ?? 0) + (unit.garden.until > world.time ? GARDEN_SPEED : 0) + (unit.dragonUntil > world.time ? DRAGON_SPEED : 0));
 }
 
 export const attackTime = (world: World, unit: Unit) => unit.attackEvery / (1 + unit.attackSpeed + (unit.frenzy.until > world.time ? unit.frenzy.amount : 0));
@@ -341,6 +344,12 @@ function updateProjectiles(world: World, dt: number) {
       if (dist(p.pos, target.pos) < target.radius + move) { p.left = 0; p.onHit(world, target); }
       continue;
     }
+    if (p.onFriend) {
+      // whoever is closest to it, friend or enemy
+      const first = closest({ pos: p.pos }, world.units.filter((u) => !u.dead && u.id !== p.owner && (u.team !== p.team || u.kind === "champion") && dist(u.pos, p.pos) <= p.radius + u.radius));
+      if (first) { p.left = 0; if (first.team === p.team) p.onFriend(world, first); else p.onHit(world, first); }
+      continue;
+    }
     for (const u of near(world, p, p.pos, p.radius)) if (!p.hit.has(u.id)) { p.hit.add(u.id); p.onHit(world, u); }
   }
   for (const p of world.projectiles) if (p.left <= 0) p.onEnd?.(world);
@@ -374,6 +383,17 @@ function updatePatches(world: World, dt: number) {
     }
   }
   world.patches = world.patches.filter((p) => p.until > world.time);
+}
+
+function updateFlowers(world: World) {
+  for (const f of world.flowers) {
+    const by = world.units.find((u) => u.kind === "champion" && u.team === f.team && !u.dead && dist(u.pos, f.pos) <= FLOWER_REACH + u.radius);
+    if (!by) continue;
+    f.until = 0;
+    world.events.push({ type: "picked", pos: f.pos });
+    f.onPick(world, by);
+  }
+  world.flowers = world.flowers.filter((f) => f.until > world.time);
 }
 
 function pushApart(world: World) {

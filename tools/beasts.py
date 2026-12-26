@@ -1,6 +1,6 @@
 """Sculpts Jessie's spirit beasts from simple shapes melted together, and gives them bones.
 
-python3 tools/beasts.py <out.glb>      z is forward, y is up, sizes are in metres
+python3 tools/beasts.py <beasts.glb> [sparrow.glb]      z is forward, y is up, sizes are in metres
 """
 import json, struct, sys
 import numpy as np
@@ -228,8 +228,8 @@ buffers, views, accessors, meshes, skins, nodes, roots = bytearray(), [], [], []
 def accessor(a, kind, comp, target=None, bounds=False):
     while len(buffers) % 4: buffers.append(0)
     views.append({"buffer": 0, "byteOffset": len(buffers), "byteLength": a.nbytes, **({"target": target} if target else {})}); buffers.extend(a.tobytes()); accessors.append({"bufferView": len(views) - 1, "componentType": comp, "count": len(a), "type": kind, **({"min": a.min(0).tolist(), "max": a.max(0).tolist()} if bounds else {})}); return len(accessors) - 1
-def write(b):
-    top = np.argsort(-b.w, 1)[:, :4]; w = np.take_along_axis(b.w, top, 1) if b.w.shape[1] >= 4 else np.pad(b.w, ((0, 0), (0, 4 - b.w.shape[1]))); top = top if b.w.shape[1] >= 4 else np.zeros((len(b.w), 4), int); w = w / w.sum(1, keepdims=True); glow = np.stack([b.c] * 3, 1)
+def write(b, colour=None):
+    top = np.argsort(-b.w, 1)[:, :4]; w = np.take_along_axis(b.w, top, 1) if b.w.shape[1] >= 4 else np.pad(b.w, ((0, 0), (0, 4 - b.w.shape[1]))); top = top if b.w.shape[1] >= 4 else np.zeros((len(b.w), 4), int); w = w / w.sum(1, keepdims=True); glow = np.stack([b.c] * 3, 1) if colour is None else colour(b)
     attributes = {"POSITION": accessor(b.p.astype("<f4"), "VEC3", 5126, 34962, True), "NORMAL": accessor(unit(b.n).astype("<f4"), "VEC3", 5126, 34962), "COLOR_0": accessor(glow.astype("<f4"), "VEC3", 5126, 34962)}
     still = len(b.bones) < 2
     if not still: attributes |= {"JOINTS_0": accessor(top.astype("u1"), "VEC4", 5121, 34962), "WEIGHTS_0": accessor(w.astype("<f4"), "VEC4", 5126, 34962)}
@@ -243,7 +243,17 @@ def write(b):
     print(b.name, len(b.p), "points", len(b.f), "triangles")
 
 for b in (hound("wolf", 1.0, 1.0, 0.86, 1.0, 1.06, 1.15, 1.0, 1500, 0.15, 0.027), hound("fox", 0.7, 0.78, 0.86, 1.5, 0.8, 1.75, 1.35, 950, 0.11, 0.025), werewolf(), bird(), bat(), dragon()): write(b)
-g = {"asset": {"version": "2.0", "generator": "highmoor beasts.py"}, "scene": 0, "scenes": [{"nodes": roots}], "nodes": nodes, "meshes": meshes, "skins": skins, "materials": [{"name": "spirit", "doubleSided": True}], "accessors": accessors, "bufferViews": views}
-while len(buffers) % 4: buffers.append(0)
-g["buffers"] = [{"byteLength": len(buffers)}]; head = json.dumps(g, separators=(",", ":")).encode(); head += b" " * (-len(head) % 4)
-open(sys.argv[1], "wb").write(struct.pack("<4sII", b"glTF", 2, 28 + len(head) + len(buffers)) + struct.pack("<I4s", len(head), b"JSON") + head + struct.pack("<I4s", len(buffers), b"BIN\0") + buffers)
+def save(path):
+    while len(buffers) % 4: buffers.append(0)
+    g = {"asset": {"version": "2.0", "generator": "highmoor beasts.py"}, "scene": 0, "scenes": [{"nodes": roots}], "nodes": nodes, "meshes": meshes, "skins": skins, "materials": [{"name": "spirit", "doubleSided": True}], "accessors": accessors, "bufferViews": views, "buffers": [{"byteLength": len(buffers)}]}
+    head = json.dumps(g, separators=(",", ":")).encode(); head += b" " * (-len(head) % 4)
+    open(path, "wb").write(struct.pack("<4sII", b"glTF", 2, 28 + len(head) + len(buffers)) + struct.pack("<I4s", len(head), b"JSON") + head + struct.pack("<I4s", len(buffers), b"BIN\0") + buffers)
+    for l in (buffers, views, accessors, meshes, skins, nodes, roots): l.clear()
+
+def feathers(b):
+    """Brown back, pale belly, dark stripes on the wings."""
+    p, n = b.p, b.n; back, belly, dark = np.array([0.27, 0.16, 0.09]), np.array([0.72, 0.62, 0.5]), np.array([0.07, 0.045, 0.035]); up = np.clip(p[:, 1] * 14 + 0.45 + n[:, 1] * 0.25, 0, 1)[:, None]; c = belly * (1 - up) + back * up
+    wing = (b.c > 0.15) & (b.c < 0.5); stripe = (0.5 + 0.5 * np.sin(np.abs(p[:, 0]) * 95))[:, None]; c = np.where(wing[:, None], back * (0.55 + 0.75 * stripe), c); c = np.where((p[:, 2] > 0.285)[:, None], dark, c); return np.where((b.c > 0.9)[:, None], 0.004, c)
+save(sys.argv[1])
+if len(sys.argv) > 2:
+    b = bird(); b.name = "sparrow"; write(b, feathers); save(sys.argv[2])

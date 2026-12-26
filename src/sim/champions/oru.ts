@@ -1,5 +1,5 @@
 import type { Champion } from ".";
-import { dash, hurt, later, near, shield, slow, stun } from "../combat";
+import { dash, hurt, interrupt, later, near, shield, slow, stun } from "../combat";
 import { clampTo, direction, dist } from "../map";
 
 const toll = (level: number) => 65 + level * 23;
@@ -55,7 +55,7 @@ export const oru: Champion = {
         for (const u of near(world, unit, unit.pos, 6.8)) {
           hurt(world, unit, u, downbeat(unit.level) + unit.ap * 0.4, true, "magic", "basic");
           const gap = dist(u.pos, unit.pos) - unit.radius - u.radius - 0.3;
-          if (gap > 0 && !u.dead) dash(world, u, clampTo(u.pos, unit.pos, gap), 17);
+          if (gap > 0 && !u.dead) { interrupt(world, u); dash(world, u, clampTo(u.pos, unit.pos, gap), 17); }
           slow(world, u, 0.3, 1.2);
         }
       },

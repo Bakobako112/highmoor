@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { clone } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { boulder, stone, sunDisc } from "../surface";
+import { buildOrb } from "../life";
 import { buildBats, buildBeast } from "./beasts";
 import { body, crescentShape, ease, halo, joint, lathe, light as shining, mat, mesh, noise, starShape, type Rig } from "../kit";
 
@@ -59,7 +60,7 @@ function person(name: string) {
   const bones: Record<string, THREE.Bone> = {}, rest: Record<string, THREE.Vector3> = {};
   model.traverse((o) => { if ((o as THREE.Bone).isBone) bones[o.name] = o as THREE.Bone; });
   for (const s of ["Left", "Right"]) for (const [a, b] of [["arm", "forearm"], ["forearm", "hand"], ["thigh", "shin"], ["shin", "foot"]]) rest[a + s] = bones[b + s].position.clone().normalize();
-  const hipsY = bones.hips.position.y;
+  const hipsY = bones.hips.position.y, bounce = hipsY < 0.8 ? hipsY / 0.9 : 1; // short legs bounce less
 
   function sample(clip: string, seconds: number, weight: number) {
     const c = motion.clips[clip], f = ((seconds * motion.fps) % c.frames + c.frames) % c.frames, i = Math.floor(f), j = (i + 1) % c.frames, n = motion.bones.length;
@@ -71,7 +72,7 @@ function person(name: string) {
       if (weight >= 1) bones[bone].quaternion.copy(Q); else bones[bone].quaternion.slerp(Q, weight);
     });
     const h = c.height[i] + (c.height[j] - c.height[i]) * (f - i);
-    bones.hips.position.y = weight >= 1 ? hipsY + h : bones.hips.position.y + (hipsY + h - bones.hips.position.y) * weight;
+    bones.hips.position.y = weight >= 1 ? hipsY + h * bounce : bones.hips.position.y + (hipsY + h * bounce - bones.hips.position.y) * weight;
   }
   /** Points a limb in a direction, as seen by the person: x is their left, y up, z ahead. */
   function point(bone: string, to: THREE.Vector3, weight = 1) {
@@ -221,7 +222,7 @@ const STAR = starShape(), GOLD_STAR = mat("#ffcf7a", { glow: 1.6, rough: 0.25, m
 
 // cloth and hair drift on their own: the loose end moves the most
 function drift(model: THREE.Object3D) {
-  const wind = { uTime: { value: 0 }, uTrail: { value: 0 }, uSide: { value: 0 } }, amount: Record<string, number> = { cape: 1, skirt: 0.32, lining: 0.32, locks: 0.3, panel: 0.34, veil: 0.8, "front drape": 0.16 };
+  const wind = { uTime: { value: 0 }, uTrail: { value: 0 }, uSide: { value: 0 } }, amount: Record<string, number> = { cape: 1, skirt: 0.32, lining: 0.32, locks: 0.3, panel: 0.34, veil: 0.8, "front drape": 0.16, cloak: 0.55, petticoat: 0.32 };
   model.traverse((o) => {
     if (!(o instanceof THREE.SkinnedMesh)) return;
     const name = (o.material as THREE.Material).name, loose = amount[Object.keys(amount).find((k) => name.startsWith(k)) ?? ""];
@@ -592,6 +593,84 @@ export function buildJessie(): Rig {
       const fall = smooth(0, 0.5, s.dead);
       inner.rotation.x = -fall * 1.45;
       inner.position.y = 0.05 * (1 - fall) + fall * 0.12 - Math.max(0, s.dead - 0.7) * 1.2;
+    },
+  };
+}
+
+export function buildWanderer(): Rig {
+  const { root, inner } = body(1.52), p = person("wanderer"), wind = drift(p.model), orb = buildOrb(0.085), sparrow = buildBeast("sparrow"), light = new THREE.PointLight("#d4f08a", 5, 7, 1.8);
+  inner.add(p.model, orb.root, sparrow.root);
+  orb.root.add(light);
+  sparrow.root.scale.setScalar(0.3);
+  p.grip("Right", 0.75);
+  p.grip("Left", 0.12);
+
+  let stride = Math.random(), power = 1;
+  const hand = new THREE.Vector3(), want = new THREE.Vector3(), float = new THREE.Vector3(0.35, 0.75, 0.3), nest = new THREE.Vector3(0.3, 1.1, 0), before = new THREE.Vector3(), last = new THREE.Vector3(), home = new THREE.Vector3();
+  return {
+    root, height: 1.95,
+    update(dt, s) {
+      const run = s.moving, breathe = Math.sin(s.time * 1.5), still = 1 - run;
+      stride += dt * 1.75 * (0.4 + run * 0.6);
+      p.sample("idle", s.time * 0.85, 1);
+      p.sample("run", stride, run * 0.9);
+      for (const [side, k] of [["Left", 1], ["Right", -1]] as const) { p.turn(`thigh${side}`, 0, 0.06 * k * still, 0.02 * k * still); p.turn(`foot${side}`, 0, 0.04 * k * still, 0); }
+
+      // one hand on her pouch, the other under the light
+      let rUp = v(-0.42, -0.88, 0.16), rLow = v(0.12, -0.3, 0.9), lUp = v(0.5, -0.78, 0.3), lLow = v(0.42, 0.08 + breathe * 0.04, 0.9), lift = 0.16, arms = 1 - run * 0.55;
+      if (s.portrait) { lUp = v(0.62, -0.66, 0.36); lLow = v(0.72, 0.16 + breathe * 0.03, 0.62); arms = 1; }
+      const mix = (from: THREE.Vector3, k: number, x: number, y: number, z: number) => from.multiplyScalar(1 - k).add(v(x, y, z).multiplyScalar(k)).normalize();
+      let bright = 1;
+      if (s.swing >= 0) { const back = smooth(0, 0.34, s.swing), go = smooth(0.36, 0.54, s.swing), end = smooth(0.74, 1, s.swing), k = back * (1 - end); mix(lUp, k, 0.55 - go * 0.4, -0.2 + go * 0.15, 0.1 + go * 0.9); mix(lLow, k, 0.15, 0.6 - go * 0.55, 0.3 + go * 0.8); arms = Math.max(arms, k); bright += k * 0.5; }
+      if (s.cast) {
+        const t = Math.min(1, s.cast.t), up = smooth(0, 0.25, t), go = smooth(0.3, 0.5, t), end = smooth(0.76, 1, t), k = up * (1 - end);
+        if (s.cast.key === "q") { mix(lUp, k, 0.4, -0.35 + go * 0.25, 0.4 + go * 0.6); mix(lLow, k, 0.05, 0.35 - go * 0.3, 0.5 + go * 0.6); mix(rUp, k, -0.4, -0.35 + go * 0.25, 0.4 + go * 0.6); mix(rLow, k, -0.05, 0.35 - go * 0.3, 0.5 + go * 0.6); p.turn("spine", go * 0.14 * (1 - end), 0); }
+        // blows a breath of life from her open hands
+        if (s.cast.key === "w") { mix(lUp, k, 0.3, -0.55, 0.7); mix(lLow, k, -0.35 + go * 0.5, 0.75 - go * 0.45, 0.5 + go * 0.4); mix(rUp, k, -0.3, -0.55, 0.7); mix(rLow, k, 0.35 - go * 0.5, 0.75 - go * 0.45, 0.5 + go * 0.4); p.turn("spine", 0.1 * k, 0); }
+        // kneels to touch the ground
+        if (s.cast.key === "e") { p.turn("spine", 0.55 * k, 0); p.turn("chest", 0.25 * k, 0); p.turn("thighLeft", -0.75 * k, 0); p.turn("shinLeft", 1.25 * k, 0); p.turn("thighRight", -0.2 * k, 0); p.turn("shinRight", 1.3 * k, 0); p.bones.hips.position.y -= 0.17 * k; mix(lUp, k, 0.3, -0.7, 0.65); mix(lLow, k, 0.05, -0.85, 0.5); mix(rUp, k, -0.3, -0.7, 0.65); mix(rLow, k, -0.05, -0.85, 0.5); lift = 0.16 + 0.1 * k; }
+        // two seconds of calling, the light rises over her head
+        if (s.cast.key === "r") { const call = smooth(0, 0.14, t) * (1 - smooth(0.7, 0.9, t)), grow = smooth(0.05, 0.57, t) * (1 - smooth(0.6, 0.72, t)); mix(lUp, call, 0.42, 0.75, 0.4); mix(lLow, call, 0.0, 1, 0.12); mix(rUp, call, -0.42, 0.75, 0.4); mix(rLow, call, 0.0, 1, 0.12); p.turn("spine", -0.12 * call, 0); lift = 0.16 + 0.12 * call; bright += grow * 1.6; }
+        arms = Math.max(arms, k, s.cast.key === "r" ? smooth(0, 0.14, t) * (1 - smooth(0.7, 0.9, t)) : 0);
+        bright += k * 0.6;
+      }
+      p.point("armRight", rUp, arms); p.point("forearmRight", rLow, arms); p.point("armLeft", lUp, arms); p.point("forearmLeft", lLow, arms);
+      if (s.stunned) p.turn("head", 0.2 + Math.sin(s.time * 6) * 0.08, Math.sin(s.time * 4) * 0.2);
+      if (s.portrait) p.face(0.2 + Math.sin(s.time * 0.5) * 0.09, 0.08 + Math.sin(s.time * 0.8) * 0.03, 1); else p.face(0, s.cast?.key === "r" ? -0.35 : 0.04, 0.8);
+
+      wind.uTime.value = s.time;
+      const pull = root.position.clone().sub(last).length(), speed = pull / Math.max(dt, 0.001);
+      last.copy(root.position);
+      wind.uTrail.value = ease(wind.uTrail.value, s.portrait ? 0.12 : Math.min(1.1, speed / 7), 4, dt);
+      wind.uSide.value = ease(wind.uSide.value, s.portrait ? -0.32 + Math.sin(s.time * 0.7) * 0.08 : 0.04, 2, dt);
+
+      // the light follows her hand, a little late
+      p.model.updateMatrixWorld(true);
+      M.copy(inner.matrixWorld).invert();
+      hand.setFromMatrixPosition(p.bones.middle1Left.matrixWorld).applyMatrix4(M);
+      want.copy(hand).add(DIR.set(s.cast?.key === "r" ? -hand.x : 0.02, lift, 0.05));
+      float.lerp(want, 1 - Math.exp(-(s.portrait ? 30 : 9) * dt));
+      orb.root.position.copy(float);
+      power = ease(power, bright, 8, dt);
+      const alive = 1 - s.dead;
+      orb.root.scale.setScalar(Math.max(0.01, (0.75 + power * 0.25) * alive));
+      orb.move(s.time, Math.min(1.8, power) * alive);
+      light.intensity = (s.portrait ? 0.7 : 4) * power * alive;
+
+      // the sparrow she mended never left
+      const a = s.time * (s.portrait ? 0.35 : 0.8), r = s.portrait ? 0.22 : 0.42;
+      before.copy(nest);
+      home.set(s.portrait ? 0.62 : 0, s.portrait ? 0.36 : 1.32, s.portrait ? 0.45 : -0.05);
+      nest.set(home.x + Math.sin(a) * r, home.y + Math.sin(s.time * 1.3) * 0.05, home.z + Math.cos(a) * r);
+      sparrow.root.position.copy(nest);
+      sparrow.root.rotation.set(0, a + Math.PI / 2, -0.25);
+      sparrow.root.visible = s.dead < 0.3;
+      sparrow.move(s.time * 1.9, { flap: 1 });
+
+      // she does not fall: she turns into petals
+      const gone = smooth(0, 0.42, s.dead);
+      inner.scale.setScalar(1.52 * Math.max(0.001, 1 - gone));
+      inner.position.y = gone * 1.1;
     },
   };
 }

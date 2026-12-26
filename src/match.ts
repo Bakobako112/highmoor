@@ -11,13 +11,14 @@ import { createHud } from "./ui/hud";
 import { SHAPES } from "./view/effects";
 import { ease, halo, light, mat, TEAM_COLOR, type Rig } from "./view/kit";
 import { buildLantern, buildWatchfire } from "./view/models/others";
+import { buildOrb, buildTree, butterfly, lily, LEAF, shell } from "./view/life";
 import { type Beast, buildBats, buildBeast, EDGE } from "./view/models/beasts";
 import { flame, sunDisc } from "./view/surface";
 import { RIGS, type Stage } from "./view/stage";
 
 const TICK = 1 / 60;
 const ORBIT = new THREE.TorusGeometry(1.35, 0.025, 6, 40, 1.5).rotateX(Math.PI / 2);
-type Look = { unit: Unit; rig: Rig; from: Vec; to: Vec; facing: number; moving: number; swingAt: number; castAt: number; castKey: Key | null; castFor: number; diedAt: number; ring?: THREE.Mesh; bubble?: THREE.Mesh; stars?: THREE.Group; shadow?: Rig; mode?: "solar" | "lunar" | "both"; solid?: number; pack?: Beast[]; dragon?: Beast & { fire: THREE.Group; flames: THREE.Object3D[]; from: number; until: number; last: Vec } };
+type Look = { unit: Unit; rig: Rig; from: Vec; to: Vec; facing: number; moving: number; swingAt: number; castAt: number; castKey: Key | null; castFor: number; diedAt: number; ring?: THREE.Mesh; bubble?: THREE.Mesh; stars?: THREE.Group; shadow?: Rig; mode?: "solar" | "lunar" | "both"; solid?: number; pack?: Beast[]; dragon?: Beast & { fire: THREE.Group; flames: THREE.Object3D[]; from: number; until: number; last: Vec }; breath?: THREE.Group & { until?: number }; crystals?: THREE.Group; calling?: THREE.Group; soul?: THREE.Group };
 export type Match = ReturnType<typeof createMatch>;
 
 export function createMatch(stage: Stage, ours: string[], theirs: string[], skill: Skill, onOver: (won: boolean, stats: [string, string | number][]) => void) {
@@ -49,6 +50,9 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
   // Jessie's spirits. they are kept after use, the next one is ready at once
   const resting: Record<"wolf" | "fox" | "bird" | "werewolf", Beast[]> = { wolf: [], fox: [], bird: [], werewolf: [] }, out = new Map<number, { beast: Beast; kind: keyof typeof resting; born: number }>();
   const swarms: { pos: Vec; radius: number; from: number; until: number; bats: THREE.InstancedMesh; floor: THREE.Group }[] = [];
+  // life magic: gardens and trees on the ground, and what circles the people in them
+  const gardens: { from: number; until: number; root: THREE.Group; lilies: THREE.Group[]; dome: ReturnType<typeof shell>; flies: ReturnType<typeof butterfly>[]; drift: THREE.Mesh[]; radius: number }[] = [], trees: { from: number; until: number; tree: ReturnType<typeof buildTree>; floor: THREE.Group }[] = [], blooms = new Map<number, THREE.Group>();
+  const LEAFY = mat("#a6e04a", { glow: 0.7, double: true }), CRYSTAL = mat("#7fe6d2", { glow: 1.1, rough: 0.2 });
   const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), e4 = new THREE.Euler(), p4 = new THREE.Vector3(), s4 = new THREE.Vector3();
   function call(kind: keyof typeof resting) {
     const beast = resting[kind].pop() ?? buildBeast(kind);
@@ -105,6 +109,7 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
     if (look.stars) scene.remove(look.stars);
     if (look.shadow) scene.remove(look.shadow.root);
     for (const b of look.pack ?? []) scene.remove(b.root);
+    for (const g of [look.breath, look.crystals, look.calling, look.soul]) if (g) scene.remove(g);
     if (look.dragon) scene.remove(look.dragon.root, look.dragon.fire);
     look.rig.root.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); if (o instanceof THREE.Sprite) o.material.dispose(); });
     looks.delete(id);
@@ -117,6 +122,14 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
       const h = halo("#ffd890", 2.6, 0.5); h.position.y = 0.9; g.add(h);
     } else if (look === "beast" || look === "werewolf") {
       // the animal itself is drawn in drawBeasts
+    } else if (look === "miracle") {
+      const orb = buildOrb(0.34), tail = new THREE.Mesh(SHAPES.tail, light("#b8f07a", 0.5));
+      orb.move(1.3, 1.3);
+      tail.scale.set(0.7, 3.4, 0.7); tail.rotation.z = Math.PI / 2;
+      g.add(orb.root, tail);
+    } else if (look === "petal") {
+      const leaf = new THREE.Mesh(LEAF, LEAFY), tail = new THREE.Mesh(SHAPES.tail, light("#b8f07a", 0.5)); leaf.scale.setScalar(0.5); leaf.rotation.z = -Math.PI / 2; tail.scale.set(0.26, 1.7, 0.26); tail.rotation.z = Math.PI / 2;
+      g.add(leaf, tail, halo("#c8f07a", 1.2, 0.6));
     } else if (look === "spirit") {
       g.add(halo("#a98cff", 1.5, 0.8), halo("#efe6ff", 0.6, 1));
       const tail = new THREE.Mesh(SHAPES.tail, light("#8f7bff", 0.6)); tail.scale.set(0.34, 2.1, 0.34); tail.rotation.z = Math.PI / 2; g.add(tail);
@@ -151,7 +164,7 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
   function show(e: GameEvent) {
     const unit = "unit" in e ? world.units.find((u) => u.id === e.unit) ?? looks.get(e.unit)?.unit : undefined;
     const close = unit ? dist(unit.pos, me.pos) < 24 : true;
-    if (e.type === "swing" && unit) { const l = looks.get(unit.id); if (l) l.swingAt = world.time; if (unit.champion === "maren" && close) sound.shot(); if (unit.champion === "alina" && close) sound.twinkle(); if ((unit.phase || unit.champion === "jessie") && close) sound.shot(); }
+    if (e.type === "swing" && unit) { const l = looks.get(unit.id); if (l) l.swingAt = world.time; if (unit.champion === "maren" && close) sound.shot(); if (unit.champion === "alina" && close) sound.twinkle(); if ((unit.phase || unit.champion === "jessie") && close) sound.shot(); if (unit.champion === "wanderer" && close) sound.twinkle(); }
     if (e.type === "damage") {
       const target = looks.get(e.target);
       if (!target) return;
@@ -196,6 +209,8 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
         if (e.mode !== "lunar") { effects.burst(unit.pos, 2.2, "#ffb04a"); effects.flames(unit.pos, 1.4, "#ff9a35"); effects.sparks(unit.pos, 0.6, "#ffd98a", 20, 6); sound.whoosh(); }
         if (e.mode !== "solar") { effects.smoke(unit.pos, 1.8); sound.shadow(); }
       }
+      if (id === "wanderer-q") sound.miracle();
+      if (id === "wanderer-r") { sound.growing(); if (unit.team === 0) hud.say("The Little Wanderer is calling the tree", 2); }
       if (id === "jessie-q") { sound.howl(); sound.slash(); }
       if (id === "jessie-w") { sound.blessing(); effects.burst(unit.pos, 2.4, "#a98cff"); }
       if (id === "jessie-r") sound.howl();
@@ -215,6 +230,28 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
     if (e.type === "eclipse") { const l = looks.get(e.target); if (l) { effects.eclipse(l.rig.root.position, l.rig.height * 0.6, l.unit.kind === "champion" ? 3.8 : 2.4); if (dist(l.unit.pos, me.pos) < 24) sound.eclipse(); } }
     if (e.type === "totality" && unit) { totality = { by: unit, from: world.time, until: world.time + e.seconds }; sound.totality(); shake = Math.max(shake, 0.4); hud.say("Total Eclipse", 1.8); }
     if (e.type === "finale") { for (const id of e.targets) { const l = looks.get(id); if (l) effects.finale(l.rig.root.position, l.rig.height * 0.55); } if (e.targets.length) { sound.great(); shake = Math.max(shake, 0.6); } }
+    if (e.type === "breath" && unit) { const l = looks.get(unit.id); if (l) breathOf(l).until = world.time + e.seconds; effects.petals(unit.pos, 10, 1.1, 2.4); if (close) sound.mend(); }
+    if (e.type === "pulse") { effects.ripple(new THREE.Vector3(e.pos.x, 0, e.pos.z), e.radius, "#b8f07a"); effects.petals(e.pos, 14, 2.4, 2.4); if (dist(e.pos, me.pos) < 24) sound.mend(); }
+    if (e.type === "picked") { effects.petals(e.pos, 9, 0.7, 2.2); effects.burst(e.pos, 1.3, "#ffe6a0"); if (dist(e.pos, me.pos) < 24) sound.miracle(); }
+    if (e.type === "garden") { plant(e.pos, e.radius, e.seconds); if (dist(e.pos, me.pos) < 28) sound.garden(); }
+    if (e.type === "bloom") { effects.ripple(new THREE.Vector3(e.pos.x, 0, e.pos.z), e.radius, "#fff0b8"); effects.petals(e.pos, 34, e.radius * 0.9, 4); if (dist(e.pos, me.pos) < 28) sound.saved(); }
+    if (e.type === "tree") {
+      const tree = buildTree(), floor = new THREE.Group(), glowing = new THREE.Mesh(SHAPES.disc, light("#8fd45a", 0.2)), edge = new THREE.Mesh(SHAPES.thinRing, light("#d8f58a", 0.9)), inner = new THREE.Mesh(SHAPES.thinRing, light("#7fe6d2", 0.6));
+      inner.scale.setScalar(0.62); floor.add(glowing, edge, inner); floor.scale.setScalar(e.radius); floor.position.set(e.pos.x, 0.12, e.pos.z); tree.root.position.set(e.pos.x, 0, e.pos.z);
+      scene.add(tree.root, floor);
+      trees.push({ from: world.time, until: world.time + e.seconds, tree, floor });
+      effects.ripple(new THREE.Vector3(e.pos.x, 0, e.pos.z), e.radius * 1.4, "#d8f58a"); effects.petals(e.pos, 36, e.radius * 0.7, 6);
+      sound.tree(); shake = Math.max(shake, 0.4);
+    }
+    if (e.type === "interrupted" && unit?.champion === "wanderer" && e.key === "r") hud.say("The calling is broken", 1.8);
+    if (e.type === "saved" && unit) { effects.life(at(unit), false); sound.saved(); hud.say(unit === me ? "A forgotten life saves you" : `A forgotten life saves ${nameOf(unit)}`, 2); }
+    if (e.type === "marked" && unit) { const l = looks.get(unit.id); if (l) { l.soul ??= soulFor(); l.soul.visible = true; l.soul.position.set(unit.pos.x, 0, unit.pos.z); } hud.say(`${capital(nameOf(unit))} will get up again`, 2); }
+    if (e.type === "revived" && unit) {
+      const l = looks.get(unit.id);
+      if (l) { l.diedAt = Infinity; l.from = { ...unit.pos }; l.to = { ...unit.pos }; if (l.soul) l.soul.visible = false; }
+      effects.life(at(unit), true); sound.risen(); shake = Math.max(shake, 0.4);
+      hud.say(unit === me ? "You are back" : `${capital(nameOf(unit))} is back`, 2.4);
+    }
     if (e.type === "bite" || e.type === "slash") { const l = looks.get(e.target); if (l) { effects.claws(l.rig.root.position, l.rig.height * 0.55, e.type === "bite" ? 1.0 : 1.5, "#b79aff"); if (dist(l.unit.pos, me.pos) < 24) sound.bite(); } }
     if (e.type === "swarm") {
       const bats = buildBats(quality() ? 46 : 26), floor = new THREE.Group(), shade = new THREE.Mesh(SHAPES.disc, new THREE.MeshBasicMaterial({ color: "#140a30", transparent: true, opacity: 0.42, depthWrite: false }));
@@ -251,7 +288,9 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
         const killer = world.units.find((u) => u.id === e.killer), by = killer?.kind === "champion" && killer !== l.unit ? nameOf(killer) : l.unit.team === 0 ? "their fire" : "your fire";
         if (l.unit === me) aiming = null;
         if (dist(l.unit.pos, me.pos) < 30 || l.unit === me) sound.death();
-        hud.say(capital(`${by} put ${nameOf(l.unit)} down`));
+        const little = l.unit.champion === "wanderer";
+        if (little) effects.petals(l.unit.pos, 26, 0.9, 4);
+        hud.say(capital(little ? `${by} sent ${nameOf(l.unit)} home` : `${by} put ${nameOf(l.unit)} down`));
       }
     }
     if (e.type === "wave" && world.wave === 1) hud.say("The lanterns are walking", 2.6);
@@ -355,6 +394,12 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
     pen.lineWidth = 3; pen.strokeStyle = "#1d1524"; pen.stroke(); pen.fillStyle = half === "solar" ? "#ffae42" : "#c3cfff"; pen.fill();
   }
 
+  // Life Fragments. pale while they still have to rest
+  function drawLeaf(x: number, y: number, have: boolean, ready: boolean) {
+    pen.beginPath(); pen.moveTo(x - 8, y); pen.quadraticCurveTo(x, y - 8, x + 8, y); pen.quadraticCurveTo(x, y + 8, x - 8, y); pen.closePath();
+    pen.lineWidth = 3; pen.strokeStyle = "#1d1524"; pen.stroke(); pen.fillStyle = !have ? "#2c4a44" : ready ? "#7ff0d8" : "#7d9a92"; pen.fill();
+  }
+
   // Haunted
   function drawBat(x: number, y: number) {
     const f = Math.sin(world.time * 14) * 3;
@@ -396,6 +441,7 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
       if (!hero) continue;
       if (unit.maxMana) { pen.fillStyle = "#1d1524e0"; pen.fillRect(left - 2, top + h + 1, w + 4, 5); pen.fillStyle = "#7ea2ff"; pen.fillRect(left, top + h + 1, (unit.mana / unit.maxMana) * w, 3.5); }
       const wishes = unit.blessings.find((b) => b.name === "wish"), low = top + h + (unit.maxMana ? 15 : 11);
+      if (unit.fragments.count > 0) for (let k = 0; k < 3; k++) drawLeaf(x + (k - 1) * 19, low + (wishes ? 17 : 0), k < unit.fragments.count, unit.fragments.ready <= world.time);
       if (wishes) for (let k = 0; k < wishes.left; k++) drawStar(x + (k - 1) * 17, low, 7, "#ffd98f");
       if (unit.bewitched.until > world.time) { pen.font = "700 16px 'Alegreya Sans', sans-serif"; pen.lineWidth = 3.5; pen.strokeStyle = "#1d1524"; pen.fillStyle = "#c79bff"; pen.strokeText("Bewitched", x, top - 24); pen.fillText("Bewitched", x, top - 24); }
       pen.fillStyle = "#1d1524a0";
@@ -433,6 +479,75 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
     l.dragon.fade(0);
     fire.visible = false;
     return l.dragon;
+  }
+
+  function plant(pos: Vec, radius: number, seconds: number) {
+    const root = new THREE.Group(), grass = new THREE.Mesh(SHAPES.disc, light("#6fbf4a", 0.2)), edge = new THREE.Mesh(SHAPES.thinRing, light("#c8f07a", 0.9)), dome = shell(new THREE.SphereGeometry(1, 40, 20, 0, Math.PI * 2, 0, Math.PI / 2), "#7fd45a", "#d8ffb0", 0.1);
+    grass.scale.setScalar(radius); edge.scale.setScalar(radius); dome.scale.set(radius, radius * 0.62, radius);
+    root.add(grass, edge, dome);
+    const lilies = Array.from({ length: quality() ? 17 : 10 }, (_, i) => { const f = lily(i % 3 === 1), a = i * 2.4, r = radius * Math.sqrt((i + 0.6) / 17) * 0.93; f.position.set(Math.cos(a) * r, 0.05, Math.sin(a) * r); f.rotation.y = i; root.add(f); return f; });
+    const flies = [0, 1, 2, 3].map((i) => { const b = butterfly(i, 0.42); root.add(b.root); return b; }), drift = Array.from({ length: 16 }, () => { const m = new THREE.Mesh(LEAF, LEAFY); root.add(m); return m; });
+    root.position.set(pos.x, 0.1, pos.z);
+    scene.add(root);
+    gardens.push({ from: world.time, until: world.time + seconds, root, lilies, dome, flies, drift, radius });
+  }
+  function breathOf(l: Look) {
+    if (l.breath) return l.breath;
+    const g: Look["breath"] & {} = new THREE.Group();
+    for (let k = 0; k < 2; k++) g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 26 }, (_, i) => { const t = i / 25, a = t * Math.PI * 3.2 + k * Math.PI; return new THREE.Vector3(Math.cos(a) * (1.15 - t * 0.35), t * 2.7, Math.sin(a) * (1.15 - t * 0.35)); })), 70, 0.045, 6), light(k ? "#c8f07a" : "#8fe6c0", 0.7)));
+    scene.add(g);
+    return (l.breath = g);
+  }
+  function soulFor() {
+    const g = new THREE.Group(), a = halo("#8fe6d2", 2.6, 0.7), b = halo("#ffffff", 0.9, 0.9);
+    a.position.y = b.position.y = 1.3;
+    g.add(a, b, new THREE.Mesh(SHAPES.thinRing, light("#8fe6d2", 0.8)));
+    g.children[2].position.y = 0.13;
+    scene.add(g);
+    return g;
+  }
+
+  function drawLife() {
+    const now = world.time;
+    sync(blooms, world.flowers, () => { const g = new THREE.Group(), f = lily(), edge = new THREE.Mesh(SHAPES.thinRing, light("#ffe6a0", 0.8)); edge.scale.setScalar(1.1); g.add(f, edge, Object.assign(halo("#ffe6a0", 2.4, 0.4))); g.userData.born = now; return g; }, (f, g) => {
+      g.position.set(f.pos.x, 0.14 + Math.sin(now * 2.4) * 0.05, f.pos.z);
+      g.scale.setScalar(Math.min(1, (now - (g.userData.born as number)) * 3.5, (f.until - now) * 2.5) * 1.05 + 0.01);
+      g.rotation.y = now * 0.6;
+    });
+    for (let i = gardens.length - 1; i >= 0; i--) {
+      const g = gardens[i], age = now - g.from, k = Math.max(0, Math.min(1, age * 2.2, (g.until + 0.45 - now) * 2.4));
+      if (now > g.until + 0.45) { scene.remove(g.root); gardens.splice(i, 1); continue; }
+      g.dome.material.uniforms.uPower.value = k * 0.55;
+      g.dome.scale.set(g.radius * (0.6 + 0.4 * k), g.radius * 0.62 * k + 0.01, g.radius * (0.6 + 0.4 * k));
+      (g.root.children as THREE.Mesh[]).slice(0, 2).forEach((m, j) => { (m.material as THREE.MeshBasicMaterial).opacity = (j ? 0.9 : 0.2) * k; });
+      const last = Math.max(0, 1 - Math.abs(now - g.until) * 3);
+      g.lilies.forEach((f, j) => { const open = Math.min(1, Math.max(0, age * 2.6 - j * 0.09)); f.scale.setScalar((0.55 + (j % 4) * 0.13 + last * 0.6) * open * k + 0.01); });
+      g.flies.forEach((b, j) => { const a = now * 0.7 + j * 1.6, r = g.radius * (0.35 + 0.12 * j); b.root.position.set(Math.cos(a) * r, 1.2 + Math.sin(now * 1.1 + j) * 0.5, Math.sin(a) * r); b.root.rotation.y = -a; b.flap(now); });
+      g.drift.forEach((m, j) => { const t = (now * 0.22 + j * 0.37) % 1, a = j * 2.4 + now * 0.4, r = g.radius * Math.sqrt(((j * 0.618) % 1)) * 0.9; m.position.set(Math.cos(a) * r, t * 3.1, Math.sin(a) * r); m.rotation.set(now + j, a, now * 0.7); m.scale.setScalar(0.24 * Math.sin(t * Math.PI) * k + 0.001); });
+    }
+    for (let i = trees.length - 1; i >= 0; i--) {
+      const t = trees[i], age = now - t.from, k = Math.max(0, Math.min(1, (t.until + 0.7 - now) * 1.5));
+      if (now > t.until + 0.7) { scene.remove(t.tree.root, t.floor); trees.splice(i, 1); continue; }
+      const grown = 1 - (1 - Math.min(1, age / 0.8)) ** 3;
+      t.tree.root.scale.set(0.92 * (0.4 + 0.6 * grown), 0.92 * grown + 0.01, 0.92 * (0.4 + 0.6 * grown));
+      t.tree.root.rotation.y = Math.sin(now * 0.5) * 0.03;
+      t.tree.fade(k * 0.85);
+      t.floor.children.forEach((m, j) => { ((m as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = [0.2, 0.9, 0.6][j] * k; });
+    }
+    for (const l of looks.values()) {
+      const { unit } = l, p = l.rig.root.position;
+      if (l.breath) { const left = (l.breath.until ?? 0) - now; l.breath.visible = left > 0 && !unit.dead; l.breath.position.set(p.x, 0.1, p.z); l.breath.rotation.y = now * 3.4; l.breath.children.forEach((m) => { ((m as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = Math.min(0.7, left); }); }
+      // three fragments: the next deadly hit will do nothing
+      const full = unit.fragments.count >= 3 && unit.fragments.ready <= now && !unit.dead;
+      if (full && !l.crystals) { l.crystals = new THREE.Group(); for (let i = 0; i < 3; i++) { const m = new THREE.Mesh(SHAPES.star, CRYSTAL), a = (i / 3) * Math.PI * 2; m.scale.set(0.09, 0.26, 0.09); m.position.set(Math.cos(a) * 1.05, 0, Math.sin(a) * 1.05); l.crystals.add(m); } scene.add(l.crystals); }
+      if (l.crystals) { l.crystals.visible = full; l.crystals.position.set(p.x, l.rig.height * 0.62, p.z); l.crystals.rotation.y = -now * 1.3; }
+      if (l.soul?.visible) { l.soul.children[0].scale.setScalar(2.4 + Math.sin(now * 5) * 0.4); l.soul.children[2].scale.setScalar(0.9 + ((now * 0.8) % 1) * 0.8); if (!unit.dead) l.soul.visible = false; }
+      if (unit.champion !== "wanderer") continue;
+      const casting = unit.casting?.key === "r" ? unit.casting : null, r = champion("wanderer").abilities.r;
+      if (casting && !l.calling) { l.calling = new THREE.Group().add(new THREE.Mesh(SHAPES.thinRing, light("#d8f58a", 0.8)), new THREE.Mesh(SHAPES.disc, light("#8fd45a", 0.22)), new THREE.Mesh(SHAPES.rays, light("#d8f58a", 0.14))); scene.add(l.calling); }
+      if (l.calling) l.calling.visible = casting !== null;
+      if (casting && l.calling) { const to = clampTo(unit.pos, casting.aim, r.range), done = 1 - (casting.at - now) / r.castTime, big = (r.aim as { radius: number }).radius; l.calling.position.set(to.x, 0.13, to.z); l.calling.children[0].scale.setScalar(big); l.calling.children[1].scale.setScalar(big * done + 0.01); l.calling.children[2].scale.setScalar(big * done * 0.8 + 0.01); l.calling.children[2].rotation.y = now * 0.5; }
+    }
   }
 
   function drawBeasts(dt: number) {
@@ -632,6 +747,7 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
       const live = match.paused ? 0 : dt;
       draw(live, Math.min(1, spare / TICK));
       drawBeasts(live);
+      drawLife();
       if ((taught && world.time > 9) || world.time > 32) hud.hint("");
 
       const watch = finished ? fireOf(world, world.winner === 0 ? 1 : 0).pos : me.pos;
@@ -658,6 +774,9 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
       for (const id of [...looks.keys()]) drop(id);
       for (const b of out.values()) scene.remove(b.beast.root);
       for (const w of swarms) scene.remove(w.bats, w.floor);
+      for (const g of gardens) scene.remove(g.root);
+      for (const t of trees) scene.remove(t.tree.root, t.floor);
+      for (const g of blooms.values()) scene.remove(g);
       for (const group of [shots, rings, fires]) for (const o of group.values()) scene.remove(o);
       stage.aim.visible = false;
       stage.darken(0);

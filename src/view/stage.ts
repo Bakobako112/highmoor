@@ -5,15 +5,15 @@ import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { createEffects, SHAPES } from "./effects";
 import { light, type Rig } from "./kit";
-import { buildAlina, buildJessie, buildMaren, buildZella, loadMotion } from "./models/people";
+import { buildAlina, buildJessie, buildMaren, buildWanderer, buildZella, loadMotion } from "./models/people";
 import { buildOru } from "./models/oru";
 import { HDRLoader } from "three/examples/jsm/loaders/HDRLoader.js";
 import { buildMoor } from "./moor";
 import { loadTextures } from "./surface";
 
-export const RIGS: Record<string, () => Rig> = { jessie: buildJessie, zella: buildZella, alina: buildAlina, maren: buildMaren, oru: buildOru };
+export const RIGS: Record<string, () => Rig> = { wanderer: buildWanderer, jessie: buildJessie, zella: buildZella, alina: buildAlina, maren: buildMaren, oru: buildOru };
 
-export const PEOPLE = ["jessie", "zella", "alina", "maren"];
+export const PEOPLE = ["wanderer", "jessie", "zella", "alina", "maren"];
 
 export async function createStage(canvas: HTMLCanvasElement) {
   const [sky] = await Promise.all([new HDRLoader().loadAsync("light/spruit_sunrise_1k.hdr"), loadTextures(), loadMotion()]);

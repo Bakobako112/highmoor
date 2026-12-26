@@ -100,6 +100,10 @@ export type Unit = {
   biteReady: number;
   guard: { speed: number; until: number } | null;
   dragonUntil: number;
+  // the Little Wanderer: three fragments stop one death, a garden makes healing stronger
+  fragments: { count: number; restore: number; ready: number };
+  garden: { power: number; until: number };
+  diedAt: number;
   mark: { by: number; cast: number; until: number } | null;
   frenzy: { amount: number; until: number };
   // attacks a friend instead of an enemy
@@ -118,12 +122,16 @@ export type Unit = {
   lastHitChampionAt: number;
   // champions who hurt this one, and when
   hurtBy: Map<number, number>;
+  // friends who healed or shielded this one, and when
+  helpedBy: Map<number, number>;
+  // earns a share of what a friend nearby earns
+  support: boolean;
   moving: boolean;
 };
 
 export type Projectile = {
   id: number;
-  look: "ember" | "spark" | "toll" | "bolt" | "star" | "crescent" | "sun" | "moon" | "werewolf" | "beast" | "spirit";
+  look: "ember" | "spark" | "toll" | "bolt" | "star" | "crescent" | "sun" | "moon" | "werewolf" | "beast" | "spirit" | "miracle" | "petal";
   team: Team;
   owner: number;
   pos: Vec;
@@ -137,6 +145,8 @@ export type Projectile = {
   hit: Set<number>;
   onHit: (world: World, target: Unit) => void;
   onEnd?: (world: World) => void;
+  // stops at the first one it touches, and this happens if that is a friend
+  onFriend?: (world: World, target: Unit) => void;
 };
 
 export type Ring = {
@@ -152,6 +162,8 @@ export type Ring = {
   hit: Set<number>;
   onHit: (world: World, target: Unit, back: boolean) => void;
 };
+
+export type Flower = { id: number; team: Team; owner: number; pos: Vec; until: number; onPick: (world: World, by: Unit) => void };
 
 export type Patch = { id: number; team: Team; owner: number; pos: Vec; radius: number; until: number; perSecond: number };
 
@@ -182,6 +194,17 @@ export type GameEvent =
   | { type: "haunted"; target: number }
   | { type: "dragon"; unit: number; seconds: number }
   | { type: "human"; unit: number }
+  | { type: "fragment"; unit: number; count: number }
+  | { type: "saved"; unit: number }
+  | { type: "picked"; pos: Vec }
+  | { type: "breath"; unit: number; seconds: number }
+  | { type: "pulse"; pos: Vec; radius: number }
+  | { type: "garden"; pos: Vec; radius: number; seconds: number }
+  | { type: "bloom"; pos: Vec; radius: number }
+  | { type: "tree"; unit: number; pos: Vec; radius: number; seconds: number }
+  | { type: "marked"; unit: number }
+  | { type: "revived"; unit: number }
+  | { type: "interrupted"; unit: number; key: Key }
   | { type: "wave" }
   | { type: "over"; winner: Team };
 
@@ -192,6 +215,7 @@ export type World = {
   projectiles: Projectile[];
   rings: Ring[];
   patches: Patch[];
+  flowers: Flower[];
   timers: { at: number; run: (world: World) => void }[];
   events: GameEvent[];
   wave: number;

@@ -39,6 +39,10 @@ export function createAi(team: Team, skill: Skill, slot = 0) {
       const leave = !prey || me.hp < me.maxHp * (crowd > together ? 0.6 : 0.38) || me.dragonUntil - world.time < 1.5 || dangerousFor(me, prey.pos);
       return moveTo(world, me, leave ? HEARTH[team] : prey.pos);
     }
+    // supports look after their friend before anything else
+    const { care } = champion(me.champion!), friend = ours.find((u) => u !== me && !u.dead);
+    const help = care?.(world, me);
+    if (help && world.rng() < s.castChance && canCast(world, me, help.key)) { cast(world, me, help.key, help.aim); return; }
     if (me.hp < me.maxHp * 0.27) resting = true;
     if (me.hp > me.maxHp * 0.9 && me.mana >= me.maxMana * 0.8) resting = false;
     if (resting) {
@@ -51,6 +55,8 @@ export function createAi(team: Team, skill: Skill, slot = 0) {
     const shielded = friends.some((u) => dist(u.pos, theirFire.pos) < theirFire.range);
     const dangerous = (pos: Vec) => !shielded && dist(pos, theirFire.pos) < theirFire.range + 1.5;
     if (dangerous(me.pos)) return moveTo(world, me, { x: me.pos.x - side * 8, z: laneZ(me.pos.x - side * 8) });
+
+    if (care && friend && dist(me.pos, friend.pos) > 7.5 && !dangerous(friend.pos)) return moveTo(world, me, { x: friend.pos.x - side * 3.5, z: friend.pos.z });
 
     if (foe && d < 12.5 && !dangerous(foe.pos)) {
       const us = might(ours.filter((u) => !u.dead && (u === me || dist(u.pos, me.pos) < 11))), them = might(theirs.filter((u) => dist(u.pos, foe.pos) < 11));

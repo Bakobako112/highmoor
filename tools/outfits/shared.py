@@ -111,7 +111,7 @@ def add_heels(material=None, tall=1.0):
 
 # long hair
 
-def long_hair(layers, length, curl, spread, seed=12, width=(0.3, 0.46), parted=False, turns_=(1.5, 2.1), bounce=0.32, puff=0.0):
+def long_hair(layers, length, curl, spread, seed=12, width=(0.3, 0.46), parted=False, turns_=(1.5, 2.1), bounce=0.32, puff=0.0, warp=None, middle=None):
     hair_n = 512; u, v = np.meshgrid((np.arange(hair_n) + 0.5) / hair_n, 1 - (np.arange(1024) + 0.5) / 1024); r = np.random.default_rng(8)
     lanes = np.zeros(hair_n); reach = np.zeros(hair_n)
     for w_, a_ in ((40, 0.5), (90, 0.35), (170, 0.25)): lanes += np.interp(np.arange(hair_n) / hair_n * w_, np.arange(w_ + 1), r.random(w_ + 1)) * a_
@@ -121,7 +121,7 @@ def long_hair(layers, length, curl, spread, seed=12, width=(0.3, 0.46), parted=F
     solid = np.clip((1.02 - across + (reach[None] - 0.5) * 0.4) * 5, 0, 1) * np.clip((v - 0.24 * (1 - reach[None]) - 0.1 * across) * 9, 0, 1) * np.clip((1 - v - 0.3 * reach[None] ** 1.5) * 20, 0, 1)
     lock_tex = {"alphaMode": "MASK", "alphaCutoff": 0.4, "doubleSided": True, "pbrMetallicRoughness": {"baseColorTexture": image(Image.fromarray(np.concatenate([np.clip(rgb(S["hair"]) * tone[..., None] * 1.05, 0, 255), solid[..., None] * 255], -1).astype("uint8"), "RGBA"), 88), "metallicFactor": 0, "roughnessFactor": 0.55}}
     hp, ht, hq, hw, hn, hc = [], [], [], [], [], []
-    skull = heads[index["head"]] + [0, 0.62, -0.05]; r = np.random.default_rng(seed)
+    skull = heads[index["head"]] + [0, 0.62, -0.05] if middle is None else np.array(middle, float); r = np.random.default_rng(seed)
     for layer, (count, push) in enumerate(layers):
         for i in range(count):
             th = np.interp(i + r.uniform(-0.25, 0.25), [0, count - 1], [-1.72, 1.72]) * (1 - 0.1 * layer)  # 0 = straight back
@@ -160,6 +160,8 @@ def long_hair(layers, length, curl, spread, seed=12, width=(0.3, 0.46), parted=F
                             s = j / 2 - 1; hp.append(path[k] + sd * half * s - up_ * 0.1 * half * s * s); ht.append([(s + 1) / 2 * 0.98 + 0.01, 0.93 - kk * 0.82]); n_ = up_ * (1 if up_ @ outk > 0 else -1) + sd * s * 0.45; hn.append(n_ / np.linalg.norm(n_)); free = ramp(6.9 - hp[-1][1], 0, 2.6); hw.append(one(("head", 1 - free), ("chest", free + 1e-6)))
                     hq += [[(start + k * 5 + j + x, start + k * 5 + j + x) for x in (0, 1, 6, 5)] for k in range(29) for j in range(4)]
         m = to_mesh(np.array(hp), np.array(ht), hq, np.array(hw), np.array(hn)); m["c"] = fade_hair(m["p"]); add("strands", m, lock_tex); hp, ht, hq, hw, hn = long_part
+    if not hp: return
+    if warp: hp = warp(np.array(hp))  # made for a grown-up, fitted to somebody else
     hp, hn = np.array(hp), np.array(hn); m = to_mesh(hp, np.array(ht), hq, np.array(hw), hn); m["c"] = fade_hair(m["p"]); add("locks", m, lock_tex)
 
 # jewels
