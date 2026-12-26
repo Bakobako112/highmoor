@@ -7,7 +7,7 @@ h1, h2 { font-family: Grenze, Georgia, serif; font-weight: 700; line-height: 1; 
 p { margin: 0; text-wrap: pretty; }
 #view, #overlay { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 #overlay { pointer-events: none; }
-#splash { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; }
+#splash { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: var(--at, 50%) 20%; }
 
 button { font: inherit; font-weight: 700; color: var(--bone); background: #ffffff14; border: 1px solid var(--line); border-radius: 8px; min-height: 44px; padding: 6px 18px; cursor: pointer; }
 button:hover { background: #ffffff26; }

@@ -1,11 +1,11 @@
 import type { Champion } from ".";
-import { bless, gainGold, heal, hurt, later, near, resist, shield, slow } from "../combat";
+import { bless, gainGold, heal, hurt, later, near, resist, shield, slow, turnAside, wasTurned } from "../combat";
 import { clampTo, dist } from "../map";
 import type { Unit, Vec, World } from "../types";
 import { byLevel, far, lastRank, n, rank } from "./numbers";
 
 // matches are much shorter here, so the big spell comes back sooner
-const R_SPEED = 1.35;
+const R_SPEED = 1.2;
 
 const Q = { mana: [60, 65, 70, 75, 80], wait: [8, 7.5, 7, 6.5, 6], hit: [70, 105, 140, 175, 210], slow: [0.25, 0.3, 0.35, 0.4, 0.45], burn: [20, 30, 40, 50, 60], range: far(900), radius: far(250) };
 const W = { mana: [70, 75, 80, 85, 90], wait: [15, 14, 13, 12, 11], shield: [60, 90, 120, 150, 180], heal: [20, 30, 40, 50, 60], range: far(700) };
@@ -19,7 +19,7 @@ const newCast = (world: World): Cast => ({ id: world.nextId++, seen: new Set() }
 
 /** Falling Stars: runs whenever one of her own abilities hurts an enemy champion. */
 function fallingStar(world: World, unit: Unit, target: Unit, cast: Cast) {
-  if (target.kind !== "champion") return;
+  if (target.kind !== "champion" || wasTurned(world, target)) return;
   const { mark } = target;
   if (mark && mark.by === unit.id && mark.until > world.time && mark.cast !== cast.id) {
     target.mark = null;
@@ -127,6 +127,7 @@ export const alina: Champion = {
           },
         });
         for (const u of theirs) {
+          if (turnAside(world, unit, u, 0, "magic", R.bewitch[k])) continue;
           u.frenzy = { amount: R.frenzy[k], until: world.time + 6 };
           u.bewitched = { by: unit.id, until: world.time + R.bewitch[k] };
         }

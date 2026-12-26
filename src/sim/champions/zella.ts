@@ -1,5 +1,5 @@
 import type { Champion } from ".";
-import { enemiesOf, hurt, later, near, slow } from "../combat";
+import { enemiesOf, hurt, later, near, slow, wasTurned } from "../combat";
 import { clampTo, direction, dist } from "../map";
 import type { Phase, Unit, Vec, World } from "../types";
 import { byLevel, lastRank, n, rank } from "./numbers";
@@ -32,7 +32,7 @@ function touch(world: World, unit: Unit, target: Unit, half: Phase, amount: numb
   if (target.dead || target.kind === "watchfire") return;
   if (half === "lunar") slow(world, target, 0.2, 1);
   const other = half === "solar" ? target.gloom : target.scorch;
-  if (!other || other.source !== unit.id || other.until <= world.time) {
+  if (!other || wasTurned(world, target) || other.source !== unit.id || other.until <= world.time) {
     if (half === "solar") target.scorch = { source: unit.id, perSecond: (byLevel(20, 70, unit.level) + unit.ap * 0.12) / MARK, until: world.time + MARK };
     else target.gloom = { source: unit.id, until: world.time + MARK };
     return;

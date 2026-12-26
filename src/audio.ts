@@ -52,7 +52,29 @@ export function noiseHit(frequency: number, volume: number, seconds: number, typ
   source.start();
 }
 
+/** One note that slides, for animals and silly things. */
+export function slide(from: number, to: number, volume: number, seconds: number, type: OscillatorType = "triangle", middle?: number) {
+  if (!ctx) return;
+  const o = ctx.createOscillator(), t = ctx.currentTime;
+  o.type = type;
+  o.frequency.setValueAtTime(from, t);
+  if (middle) o.frequency.exponentialRampToValueAtTime(middle, t + seconds * 0.4);
+  o.frequency.exponentialRampToValueAtTime(to, t + seconds);
+  o.connect(envelope(volume, seconds, 0.015));
+  o.start();
+  o.stop(t + seconds + 0.05);
+}
+
 export const sound = {
+  pop: () => { slide(520, 1250, 0.16, 0.09, "sine"); noiseHit(1800, 0.12, 0.06, "bandpass", 0.6); },
+  cannon: () => { noiseHit(420, 0.8, 0.35, "lowpass", 0.3); slide(190, 60, 0.4, 0.3, "sine"); setTimeout(() => slide(640, 520, 0.12, 0.35, "sawtooth", 920), 60); },
+  boop: () => { slide(300, 720, 0.25, 0.14, "sine"); noiseHit(600, 0.4, 0.15); },
+  oops: () => { bell(988, 0.14, 0.5); setTimeout(() => bell(740, 0.14, 0.7), 80); },
+  ruff: () => { [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => bell(f, 0.1, 0.9), i * 45)); setTimeout(sound.yap, 90); },
+  yap: () => { slide(620, 300, 0.22, 0.09, "sawtooth", 760); noiseHit(1100, 0.2, 0.08, "bandpass", 0.5); },
+  bark: () => { slide(340, 150, 0.4, 0.13, "sawtooth", 430); noiseHit(800, 0.4, 0.12, "bandpass", 0.5); setTimeout(() => { slide(380, 170, 0.36, 0.14, "sawtooth", 480); noiseHit(900, 0.35, 0.12, "bandpass", 0.5); }, 170); },
+  overdrive: () => { for (let i = 0; i < 6; i++) setTimeout(() => slide(260 + i * 90, 420 + i * 120, 0.1, 0.08, "square"), i * 45); noiseHit(2400, 0.2, 0.4, "bandpass", 1.8); },
+  lullaby: () => { [659, 523, 587, 392, 523, 659].forEach((f, i) => setTimeout(() => bell(f * 2, 0.1, 1.6), i * 170)); [131, 196, 262].forEach((f, i) => setTimeout(() => bell(f, 0.2, 3.5), i * 120)); setTimeout(() => slide(700, 560, 0.12, 0.4, "sawtooth", 1000), 420); },
   hit: () => noiseHit(700, 0.35, 0.12),
   shot: () => noiseHit(2400, 0.12, 0.14, "bandpass", 0.4),
   stone: () => { noiseHit(260, 1, 0.5); noiseHit(1400, 0.25, 0.25); },

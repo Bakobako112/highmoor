@@ -1,5 +1,5 @@
 import type { Champion } from ".";
-import { heal, hurt, later, near, resist, shield } from "../combat";
+import { heal, hurt, later, near, resist, shield, wasTurned } from "../combat";
 import { clampTo, direction, dist } from "../map";
 import type { Unit, Via, World } from "../types";
 import { byLevel, far, lastRank, n, rank } from "./numbers";
@@ -18,7 +18,7 @@ type Cast = { seen: Set<number>; single: boolean };
 
 /** Bestial Companions: a spirit runs at the champion she just hurt and bites. */
 function companion(world: World, unit: Unit, target: Unit, cast: Cast) {
-  if (target.kind !== "champion" || target.dead || target.biteReady > world.time || unit.dragonUntil > world.time) return;
+  if (target.kind !== "champion" || target.dead || wasTurned(world, target) || target.biteReady > world.time || unit.dragonUntil > world.time) return;
   if (cast.seen.has(target.id) || (cast.single && cast.seen.size > 0)) return;
   cast.seen.add(target.id);
   target.biteReady = world.time + 3;
@@ -79,7 +79,7 @@ export const jessie: Champion = {
         world.projectiles.push({
           id: world.nextId++, look: "werewolf", team: unit.team, owner: unit.id, pos: { ...unit.pos }, vel: { x: d.x * 16, z: d.z * 16 },
           radius: 1.4, left: Q.range, target: null, hit: new Set(),
-          onHit(w, u) { if (u.kind === "champion") champions.push(u); w.events.push({ type: "slash", target: u.id }); strike(w, unit, u, amount(), cast, true); },
+          onHit(w, u) { w.events.push({ type: "slash", target: u.id }); strike(w, unit, u, amount(), cast, true); if (u.kind === "champion" && !wasTurned(w, u)) champions.push(u); },
           onEnd(w) { if (champions.length === 1) hurt(w, unit, champions[0], amount() * Q.alone * haunt(w, unit, champions[0]), false, "magic"); },
         });
       },

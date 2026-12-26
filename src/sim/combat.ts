@@ -1,6 +1,6 @@
 import { CROWN, CUP, FOX, has, HOOK, KIND, MAUL, MIRROR, NETTLE, RIBBON, SICKLE, STONE, THIRD, THORNS } from "./items";
 import { dist } from "./map";
-import type { Blessing, DamageKind, Growth, Unit, Vec, Via, World } from "./types";
+import { type Blessing, type DamageKind, type Growth, HARM, type Projectile, type Unit, type Vec, type Via, type World } from "./types";
 
 export const MAX_LEVEL = 8;
 export const R_LEVEL = 3;
@@ -79,10 +79,56 @@ export function dash(world: World, unit: Unit, to: Vec, speed: number) {
   unit.dash = { vx: ((to.x - unit.pos.x) / d) * speed, vz: ((to.z - unit.pos.z) / d) * speed, until: world.time + d / speed };
 }
 
+// what a spell looks like on its way back, if it wasn't something that flies
+const ECHO: Record<string, Projectile["look"]> = { alina: "star", zella: "crescent", jessie: "werewolf", wanderer: "miracle", maren: "ember", oru: "toll", mimi: "paw" };
+const ECHO_PART = 0.7;
+
+/** Rainbow Ruff: true if this spell did nothing, because the target's shield took it. */
+export function turnAside(world: World, source: Unit, target: Unit, amount: number, kind: DamageKind, bewitch = 0) {
+  if (target.aside?.at === world.time && target.aside.from === source.id) return true;
+  if (target.ruffUntil <= world.time || source.kind !== "champion" || source.team === target.team) return false;
+  target.ruffUntil = 0;
+  const before = Object.fromEntries(HARM.map((key) => [key, target[key]])) as Pick<Unit, (typeof HARM)[number]>;
+  target.aside = { at: world.time, from: source.id, amount, kind, bewitch, look: world.striking?.owner === source.id ? world.striking.look : ECHO[source.champion!] ?? "star", before };
+  world.turned.push(target);
+  world.events.push({ type: "ruffed", unit: target.id, from: source.id });
+  return true;
+}
+export const wasTurned = (world: World, target: Unit) => target.aside?.at === world.time;
+
+/** Right after the spell: take back all it did, and send 70% of it home. */
+function sendBack(world: World, unit: Unit) {
+  const { aside } = unit;
+  unit.aside = null;
+  const caster = aside && byId(world, aside.from);
+  if (!aside || !caster) return;
+  const { before } = aside, now = world.time, left = (until: number) => (until - now) * ECHO_PART;
+  const slowed = unit.slow !== before.slow ? { ...unit.slow } : null, stunned = unit.stunUntil > before.stunUntil ? left(unit.stunUntil) : 0, dim = unit.dimUntil > before.dimUntil ? left(unit.dimUntil) : 0;
+  const fires = (["burn", "starburn", "scorch", "dragonfire"] as const).flatMap((key) => { const f = unit[key]; return f && f !== before[key] ? [{ key, perSecond: f.perSecond * ECHO_PART, seconds: f.until - now }] : []; });
+  Object.assign(unit, before);
+  if (unit.dead || caster.dead) return;
+  world.projectiles.push({
+    id: world.nextId++, look: aside.look, team: unit.team, owner: unit.id, pos: { ...unit.pos }, vel: { x: 0, z: 0 }, speed: 17, radius: 0.6, left: 80, target: caster.id, hit: new Set(), rainbow: true,
+    onHit(w, u) {
+      if (aside.amount) hurt(w, unit, u, aside.amount * ECHO_PART, true, aside.kind, "basic");
+      if (u.dead) return;
+      if (slowed) slow(w, u, slowed.amount * ECHO_PART, slowed.until - now);
+      if (stunned) stun(w, u, stunned);
+      if (dim) u.dimUntil = w.time + dim;
+      if (aside.bewitch) u.bewitched = { by: unit.id, until: w.time + aside.bewitch * ECHO_PART };
+      for (const f of fires) u[f.key] = { source: unit.id, perSecond: f.perSecond, until: w.time + f.seconds };
+    },
+  });
+}
+
+export function settle(world: World) { for (const u of world.turned.splice(0)) sendBack(world, u); }
+
 export const resist = (target: Unit, kind: DamageKind) => (kind === "true" ? 1 : 100 / (100 + (kind === "magic" ? target.magicResist : target.armor)));
 
 export function hurt(world: World, source: Unit, target: Unit, amount: number, big = false, kind: DamageKind = "physical", via: Via = "extra") {
   if (target.dead || world.winner !== null) return;
+  if (target.aside?.at === world.time && target.aside.from === source.id && via !== "attack") return;
+  if ((via === "basic" || via === "ult") && target.ruffUntil > world.time && turnAside(world, source, target, amount, kind)) return;
   const duel = source.kind === "champion" && target.kind === "champion" && source.team !== target.team;
   // small ticks don't use up the mirror
   if (duel && kind === "magic" && amount > 20 && has(target, "mirror") && (target.itemReady.mirror ?? 0) <= world.time) {
@@ -155,7 +201,9 @@ function die(world: World, unit: Unit, killer: Unit) {
   unit.dead = true;
   unit.diedAt = world.time;
   unit.garden.until = 0;
-  unit.casting = unit.windup = unit.dash = unit.burn = unit.starburn = unit.mark = unit.scorch = unit.gloom = unit.eclipsed = unit.shadow = unit.dragonfire = unit.haunted = unit.guard = unit.foxfire = null;
+  unit.casting = unit.windup = unit.dash = unit.burn = unit.starburn = unit.mark = unit.scorch = unit.gloom = unit.eclipsed = unit.shadow = unit.dragonfire = unit.haunted = unit.guard = unit.foxfire = unit.vulnerable = null;
+  unit.ruffUntil = unit.dreamUntil = unit.overdrive.until = 0;
+  unit.paws = { target: 0, count: 0 };
   unit.order = { type: "idle" };
   unit.blessings = [];
   if (unit.dragonUntil > world.time) { unit.dragonUntil = 0; world.events.push({ type: "human", unit: unit.id }); }

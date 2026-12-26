@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { Vec } from "../sim/types";
 import { crescentShape, glow, halo, light, mat, mesh, noise, starShape } from "./kit";
+import { pawPrint } from "./dream";
 import { LEAF } from "./life";
 import { boulder, flame, stone, sunDisc } from "./surface";
 
@@ -270,6 +271,12 @@ export function createEffects(scene: THREE.Scene) {
 
   return {
     starfall, wish, beam, sky, eclipse, petals,
+    /** A paw print on the ground that fades away. */
+    stamp(pos: Vec, size: number, color: string) {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: pawPrint(), color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+      m.rotation.y = Math.random() * 6; m.position.set(pos.x, 0.14, pos.z);
+      add(m, 1.6, (t) => { m.scale.setScalar(size * (0.7 + 0.3 * Math.min(1, t * 8))); m.material.opacity = 0.85 * (1 - t) ** 1.3; });
+    },
     /** Somebody was about to fall, or just got up again. */
     life(at: THREE.Vector3, big: boolean) {
       const g = new THREE.Group(), wide = column("#a6e04a", 1), core = column("#fff6d0", 1);

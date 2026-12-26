@@ -1,6 +1,6 @@
 """Sculpts Jessie's spirit beasts from simple shapes melted together, and gives them bones.
 
-python3 tools/beasts.py <beasts.glb> [sparrow.glb]      z is forward, y is up, sizes are in metres
+python3 tools/beasts.py <beasts.glb> [sparrow.glb] [pets.glb]      z is forward, y is up, sizes are in metres
 """
 import json, struct, sys
 import numpy as np
@@ -257,3 +257,45 @@ def feathers(b):
 save(sys.argv[1])
 if len(sys.argv) > 2:
     b = bird(); b.name = "sparrow"; write(b, feathers); save(sys.argv[2])
+
+# Mimi's dream animals. colour is a map: red = pale fur, green = eyes and nose, blue = pink skin
+
+def pet(name, fat, leg, tail, tail_r, head, fur_l):
+    b = Beast(name).bone("hips", (0, 0.78, -0.42)).bone("spine", (0, 0.82, -0.1), "hips").bone("chest", (0, 0.8, 0.22), "spine").bone("neck", (0, 0.9, 0.42), "chest").bone("head", (0, 1.05, 0.6), "neck").bone("jaw", (0, 1.0, 0.64), "head")
+    for i in range(3): b.bone(f"tail{i + 1}", tail[i], f"tail{i}" if i else "hips")
+    for s, side in ((1, "Left"), (-1, "Right")):
+        b.bone(f"arm{side}", (0.12 * s, 0.72, 0.3), "chest").bone(f"fore{side}", (0.13 * s, 0.47, 0.22), f"arm{side}").bone(f"paw{side}", (0.13 * s, 0.16, 0.27), f"fore{side}")
+        b.bone(f"thigh{side}", (0.11 * s, 0.76, -0.42), "hips").bone(f"shin{side}", (0.14 * s, 0.5, -0.3), f"thigh{side}").bone(f"hock{side}", (0.14 * s, 0.27, -0.52), f"shin{side}").bone(f"toes{side}", (0.14 * s, 0.07, -0.48), f"hock{side}")
+    F, L = fat, leg; b.limb("chest", (0, 0.76, 0.27), (0, 0.78, 0.08), 0.19 * F, 0.185 * F).limb("spine", (0, 0.79, 0.1), (0, 0.81, -0.2), 0.18 * F, 0.16 * F).limb("hips", (0, 0.8, -0.2), (0, 0.79, -0.43), 0.165 * F, 0.165 * F)
+    b.limb("neck", (0, 0.84, 0.32), (0, 1.0, 0.54), 0.155 * F, 0.115 * F)
+    b.both("arm", (0.1, 0.74, 0.29), (0.13, 0.47, 0.22), 0.1 * L, 0.055 * L).both("fore", (0.13, 0.47, 0.22), (0.13, 0.16, 0.27), 0.052 * L, 0.038 * L).both("paw", (0.13, 0.13, 0.27), (0.13, 0.055, 0.31), 0.04 * L, 0.052 * L)
+    b.both("thigh", (0.09, 0.78, -0.42), (0.14, 0.52, -0.31), 0.135 * L, 0.08 * L).both("shin", (0.14, 0.52, -0.31), (0.14, 0.28, -0.51), 0.07 * L, 0.037 * L).both("hock", (0.14, 0.28, -0.51), (0.14, 0.08, -0.47), 0.037 * L, 0.036 * L).both("toes", (0.14, 0.055, -0.47), (0.14, 0.05, -0.4), 0.045 * L, 0.05 * L)
+    for i in range(3): b.limb(f"tail{i + 1}", tail[i], tail[i + 1], tail_r[i], tail_r[i + 1])
+    later = head(b); b.sculpt(0.022, {0: 0.03, 1: 0.016, 2: 0.008}, 1.0)
+    b.fur(900, fur_l, lambda p: np.clip((p[:, 1] - 0.45) * 2.4, 0.06, 1) * np.where(p[:, 2] > 0.6, 0.12, 1), lambda p: unit(np.array([p[0] * 0.8, -0.3 + (0.6 if p[2] < -0.58 else 0), -1.0])), 0.2, 0.22); later()
+    return b
+at_head = lambda a, u, v: (a, 1.09 + u, 0.66 + v)
+def cat_face(b):
+    q = at_head; b.limb("head", q(0, 0.01, -0.03), q(0, 0.0, 0.03), 0.14, 0.135, 1).limb("jaw", q(0, -0.095, 0.06), q(0, -0.09, 0.1), 0.045, 0.036, 1)
+    for m in (1, -1): b.limb("head", q(0.055 * m, -0.045, 0.06), q(0.06 * m, -0.04, 0.05), 0.07, 0.07, 1).limb("head", q(0.024 * m, -0.055, 0.13), q(0.022 * m, -0.057, 0.14), 0.036, 0.034, 1).limb("head", q(0.075 * m, 0.09, -0.02), q(0.115 * m, 0.25, -0.035), 0.066, 0.006, 2, (1, 1, 2.3))
+    def later():
+        b.ball("head", q(0, -0.028, 0.172), 0.017, 0.8, (1.2, 0.75, 0.7))
+        for m in (1, -1):
+            b.ball("head", q(0.064 * m, 0.024, 0.136), 0.038, 1.0, (0.92, 1.05, 0.7)).ball("head", q(0.069 * m, 0.024, 0.155), 0.021, 0.9, (0.5, 1.2, 0.5))
+            for i in range(3): b.horn("head", bend(q(0.045 * m, -0.05, 0.145), q(0.12 * m, -0.045 + i * 0.012, 0.15), q(0.2 * m, -0.075 + i * 0.035, 0.11), 5), 0.0035, 0.3, 4)
+    return later
+def dog_face(b):
+    q = at_head; b.limb("head", q(0, 0.02, -0.04), q(0, 0.015, 0.02), 0.138, 0.13, 1).limb("head", q(0, -0.03, 0.06), q(0, -0.045, 0.2), 0.082, 0.054, 1).limb("jaw", q(0, -0.115, 0.06), q(0, -0.14, 0.175), 0.046, 0.033, 1)
+    for m in (1, -1): b.limb("head", q(0.05 * m, -0.05, 0.03), q(0.06 * m, -0.05, 0.0), 0.075, 0.07, 1).limb("head", q(0.09 * m, 0.1, -0.03), q(0.165 * m, 0.09, -0.01), 0.055, 0.052, 2, (1, 1, 1.5)).limb("head", q(0.165 * m, 0.09, -0.01), q(0.185 * m, -0.06, 0.02), 0.052, 0.042, 2, (1.6, 1, 1))
+    def later():
+        b.ball("head", q(0, -0.012, 0.25), 0.029, 0.9, (1.15, 0.8, 0.8)).ball("jaw", q(0, -0.112, 0.17), 0.05, 0.8, (0.62, 0.22, 1.5))
+        for m in (1, -1): b.ball("head", q(0.062 * m, 0.048, 0.122), 0.03, 1.0, (0.9, 1.05, 0.7)).ball("head", q(0.066 * m, 0.048, 0.137), 0.021, 0.9, (0.85, 1.0, 0.5))
+    return later
+def coat(b):
+    p, n = b.p, b.n; blot = np.sin(p[:, 2] * 9 + 1) * np.cos(p[:, 1] * 7 + p[:, 2] * 4) + 0.5 * np.sin(p[:, 0] * 17 + p[:, 2] * 5); y = p[:, 1]
+    pale = np.clip((0.7 - y) * 5 - n[:, 1] * 0.8, 0, 1) * (np.abs(p[:, 2]) < 0.55) + np.clip((0.2 - y) * 14, 0, 1) + np.clip((p[:, 2] - 0.7) * 9, 0, 1) * np.clip((1.13 - y) * 13, 0, 1) + np.clip((p[:, 2] - 0.4) * 5, 0, 1) * (y < 0.86) + np.clip((blot - 0.75) * 4, 0, 1) * 0.8
+    eye, pupil, pink, whisker = (abs(b.c - v) < 0.01 for v in (1.0, 0.9, 0.8, 0.3)); c = np.stack([np.clip(pale, 0, 1), pale * 0, pale * 0], 1); c[eye] = [0, 0.5, 0]; c[pupil] = [0, 1, 0]; c[pink] = [0, 0, 1]; c[whisker] = [1, 0, 0]
+    inner = (y > 1.17) & (n[:, 2] > 0.55) & (np.abs(p[:, 0]) > 0.05) & (b.c < 0.01) & (b.name == "cat"); c[inner] = [0.2, 0, 0.75]; return c
+if len(sys.argv) > 3:
+    write(pet("cat", 0.84, 0.9, ((0, 0.86, -0.56), (0, 1.02, -0.72), (0, 1.26, -0.74), (0, 1.44, -0.62)), (0.05, 0.045, 0.042, 0.03), cat_face, 0.055), coat)
+    write(pet("dog", 1.0, 1.05, ((0, 0.87, -0.55), (0, 1.0, -0.68), (0, 1.16, -0.7), (0, 1.27, -0.6)), (0.06, 0.07, 0.066, 0.03), dog_face, 0.075), coat); save(sys.argv[3])

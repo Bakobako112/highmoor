@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { clone } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { boulder, stone, sunDisc } from "../surface";
+import { buildCannon, printSprite, RAINBOW } from "../dream";
 import { buildOrb } from "../life";
 import { buildBats, buildBeast } from "./beasts";
 import { body, crescentShape, ease, halo, joint, lathe, light as shining, mat, mesh, noise, starShape, type Rig } from "../kit";
@@ -222,7 +223,7 @@ const STAR = starShape(), GOLD_STAR = mat("#ffcf7a", { glow: 1.6, rough: 0.25, m
 
 // cloth and hair drift on their own: the loose end moves the most
 function drift(model: THREE.Object3D) {
-  const wind = { uTime: { value: 0 }, uTrail: { value: 0 }, uSide: { value: 0 } }, amount: Record<string, number> = { cape: 1, skirt: 0.32, lining: 0.32, locks: 0.3, panel: 0.34, veil: 0.8, "front drape": 0.16, cloak: 0.55, petticoat: 0.32 };
+  const wind = { uTime: { value: 0 }, uTrail: { value: 0 }, uSide: { value: 0 } }, amount: Record<string, number> = { cape: 1, skirt: 0.32, lining: 0.32, locks: 0.3, panel: 0.34, veil: 0.8, "front drape": 0.16, cloak: 0.55, petticoat: 0.32, rainbow: 0.2 };
   model.traverse((o) => {
     if (!(o instanceof THREE.SkinnedMesh)) return;
     const name = (o.material as THREE.Material).name, loose = amount[Object.keys(amount).find((k) => name.startsWith(k)) ?? ""];
@@ -671,6 +672,111 @@ export function buildWanderer(): Rig {
       const gone = smooth(0, 0.42, s.dead);
       inner.scale.setScalar(1.52 * Math.max(0.001, 1 - gone));
       inner.position.y = gone * 1.1;
+    },
+  };
+}
+
+export function buildMimi(): Rig {
+  const { root, inner } = body(1.6), p = person("mimi"), wind = drift(p.model), gun = buildCannon();
+  inner.add(p.model, gun.root);
+  p.bones.head.scale.setScalar(1.12);
+  p.grip("Right", 1.05);
+  gun.root.scale.setScalar(1.1);
+  // two of her dreams never quite leave, and paw prints fly off the cannon when it goes wild
+  const pets = [0, 1, 2].map((i) => { const b = buildBeast(i % 2 ? "dog" : "cat", undefined, undefined, i); b.root.visible = false; inner.add(b.root); return b; });
+  const prints = RAINBOW.map((c) => { const s = printSprite(c, 0.24); inner.add(s); return s; });
+
+  let stride = Math.random(), wild = 0, float = 0, kick = 0;
+  const hand = new THREE.Vector3(), aim = new THREE.Vector3(0, 0, 1), side = new THREE.Vector3(), up = new THREE.Vector3(), last = new THREE.Vector3(), basis = new THREE.Matrix4();
+  return {
+    root, height: 2.4,
+    update(dt, s) {
+      const run = s.moving, still = 1 - run, T = s.time;
+      wild = ease(wild, s.wild ? 1 : 0, 9, dt);
+      float = ease(float, s.dream && !s.dead ? 1 : 0, 4, dt);
+      stride += dt * 1.55 * (0.4 + run * 0.6);
+      p.sample("idle", T * 0.95, 1);
+      p.sample("run", stride, run * (1 - float));
+      for (const [bone, k] of [["Left", 1], ["Right", -1]] as const) { p.turn(`thigh${bone}`, 0, 0.12 * k * still, 0.09 * k * still); p.turn(`foot${bone}`, 0, 0.14 * k * still, -0.07 * k * still); }
+
+      // the cannon hangs at her side, comes up to fire, and jumps back every time
+      const mix = (from: THREE.Vector3, k: number, x: number, y: number, z: number) => from.multiplyScalar(1 - k).add(v(x, y, z).multiplyScalar(k)).normalize();
+      let rUp = v(-0.42, -0.86, 0.3), rLow = v(0.08, -0.12, 0.95), way = v(0.12, -0.12 + run * 0.35, 1), lUp = v(0.5, -0.82, 0.1), lLow = v(0.3, -0.3, 0.75), free = 1 - run * 0.7, recoil = 0;
+      if (s.portrait) { rUp = v(-0.62, -0.76, 0.12); rLow = v(-0.52, 0.12 + Math.sin(T * 1.6) * 0.03, 0.8); way = v(-0.52, 0.24 + Math.sin(T * 1.6) * 0.05, 0.8); lUp = v(0.86, -0.34, 0.14); lLow = v(0.74, 0.5 + Math.sin(T * 1.9) * 0.08, 0.34); free = 1; }
+      if (wild > 0.01) { rUp = mix(rUp, wild, -0.35, -0.4, 0.8); rLow = mix(rLow, wild, 0.1, 0.15, 1); way = mix(way, wild, 0, 0.12, 1); }
+      if (s.swing >= 0) {
+        const lift = smooth(0, 0.22, s.swing), end = smooth(0.78, 1, s.swing), k = Math.max(lift * (1 - end), wild);
+        rUp = mix(rUp, k, -0.3, -0.22, 0.95); rLow = mix(rLow, k, 0.1, 0.12, 1); way = mix(way, k, 0, 0.02, 1);
+        lUp = mix(lUp, k, 0.35, -0.5, 0.8); lLow = mix(lLow, k, -0.55, 0.12, 0.8); free = Math.max(free, k);
+        recoil = smooth(0.34, 0.4, s.swing) * (1 - smooth(0.42, 0.72, s.swing));
+        p.turn("spine", 0.05 * k - recoil * 0.1, 0.16 * k);
+      }
+      let spread = 0;
+      if (s.cast) {
+        const t = Math.min(1, s.cast.t), k = smooth(0, 0.22, t) * (1 - smooth(0.76, 1, t));
+        if (s.cast.key === "q") {
+          rUp = mix(rUp, k, -0.3, -0.18, 0.95); rLow = mix(rLow, k, 0.12, 0.14, 1); way = mix(way, k, 0, 0.03, 1); lUp = mix(lUp, k, 0.35, -0.42, 0.85); lLow = mix(lLow, k, -0.55, 0.16, 0.8);
+          recoil = Math.max(recoil, smooth(0.4, 0.46, t) * (1 - smooth(0.5, 0.85, t)) * 1.7); p.turn("spine", 0.1 * k - recoil * 0.2, 0.16 * k);
+        }
+        // a hop and a cheer
+        if (s.cast.key === "w") { lUp = mix(lUp, k, 0.5, 0.8, 0.2); lLow = mix(lLow, k, 0.1, 1, 0.1); rUp = mix(rUp, k, -0.8, 0.3, 0.2); rLow = mix(rLow, k, -0.4, 0.9, 0.2); way = mix(way, k, -0.3, 1, 0.1); }
+        if (s.cast.key === "e") { p.turn("head", 0.15 * k, 0); recoil = Math.max(recoil, k * 0.4 * Math.abs(Math.sin(T * 26))); }
+        if (s.cast.key === "r") { spread = k; }
+        free = Math.max(free, k);
+      }
+      spread = Math.max(spread, float * (s.swing >= 0 || s.cast ? 0 : 0.8));
+      if (spread) { rUp = mix(rUp, spread, -0.9, 0.05, 0.2); rLow = mix(rLow, spread, -0.8, 0.35, 0.35); way = mix(way, spread, -0.6, 0.5, 0.6); lUp = mix(lUp, spread, 0.9, 0.05, 0.2); lLow = mix(lLow, spread, 0.85, 0.4, 0.2); free = Math.max(free, spread); p.turn("spine", -0.14 * spread, 0); }
+      p.point("armRight", rUp); p.point("forearmRight", rLow);
+      p.point("armLeft", lUp, free); p.point("forearmLeft", lLow, free);
+      if (float > 0.01) for (const [bone, k] of [["Left", 1], ["Right", -1]] as const) { p.point(`thigh${bone}`, v(0.1 * k, -0.9, 0.35 + 0.2 * k), float); p.point(`shin${bone}`, v(0.04 * k, -0.85, -0.6 + 0.15 * k), float); }
+      if (s.stunned) p.turn("head", 0.2 + Math.sin(T * 6) * 0.08, Math.sin(T * 4) * 0.2);
+      if (s.portrait) p.face(-0.16 + Math.sin(T * 0.6) * 0.12, 0.02 + Math.sin(T * 0.9) * 0.04, 1); else p.face(0, float ? -0.15 * float : 0.05, 0.8);
+      p.turn("head", 0, 0, s.portrait ? 0.1 + Math.sin(T * 0.8) * 0.05 : 0);
+
+      wind.uTime.value = T;
+      const speed = root.position.clone().sub(last).length() / Math.max(dt, 0.001);
+      last.copy(root.position);
+      wind.uTrail.value = ease(wind.uTrail.value, s.portrait ? 0.16 : Math.min(1.1, speed / 7), 4, dt);
+      wind.uSide.value = ease(wind.uSide.value, s.portrait ? 0.24 + Math.sin(T * 0.9) * 0.08 : 0.04, 2, dt);
+
+      // the cannon sits in her hand
+      p.model.updateMatrixWorld(true);
+      M.copy(inner.matrixWorld).invert();
+      hand.setFromMatrixPosition(p.bones.middle1Right.matrixWorld).applyMatrix4(M);
+      kick = ease(kick, recoil, 34, dt);
+      const shake = wild * 0.1 + (s.portrait ? 0 : 0.0);
+      aim.lerp(DIR.copy(way), 1 - Math.exp(-(s.portrait ? 40 : 24) * dt)).normalize();
+      DIR.copy(aim).add(side.set(Math.sin(T * 47) * shake, kick * 0.38 + Math.sin(T * 53) * shake, 0)).normalize();
+      side.crossVectors(UP, DIR).normalize(); up.crossVectors(DIR, side);
+      gun.root.quaternion.setFromRotationMatrix(basis.makeBasis(side, up, DIR));
+      gun.root.position.copy(hand).addScaledVector(DIR, -kick * 0.09 - 0.01).addScaledVector(up, 0.02);
+      const pulse = 0.85 + Math.sin(T * 3) * 0.15 + wild * (0.5 + Math.sin(T * 31) * 0.4) + kick * 1.6, alive = 1 - s.dead;
+      gun.fire.material.opacity = Math.min(1, 0.4 * pulse) * alive; gun.fire.scale.setScalar(0.36 * pulse + 0.05 + wild * 0.35); gun.fire.material.color.set(wild > 0.5 ? RAINBOW[Math.floor(T * 14) % 6] : "#ffd27a");
+      gun.light.intensity = (s.portrait ? 0.6 : 2.4) * pulse * alive;
+      gun.pad.emissiveIntensity = 1.3 * pulse * alive;
+      gun.root.scale.setScalar(1.1 * (1 + wild * Math.sin(T * 24) * 0.05));
+      for (const { c, start } of gun.charms) { c.quaternion.copy(gun.root.quaternion).invert(); c.rotateX(Math.sin(T * 2.6 + start) * 0.2 + kick * 0.9); c.rotateY(Math.PI * 0.6); }
+      prints.forEach((o, i) => {
+        const t = (T * 1.5 + i / prints.length) % 1, a = i * 2.1 + T * 5; o.visible = wild > 0.05 && alive > 0.5;
+        o.position.copy(gun.root.position).addScaledVector(DIR, 0.3 - t * 0.5).addScaledVector(side, Math.cos(a) * (0.2 + t * 0.4)).addScaledVector(up, 0.13 + Math.sin(a) * (0.2 + t * 0.4)); o.material.opacity = wild * Math.sin(t * Math.PI);
+      });
+
+      // champion screen: the whole dream runs through the air. in a fight two of them race around the wild cannon
+      pets.forEach((b, i) => {
+        const show = s.portrait ? 1 : i < 2 ? wild : 0;
+        b.root.visible = show > 0.03 && alive > 0.5;
+        if (!b.root.visible) return;
+        const a = s.portrait ? -T * 0.62 + (i / 3) * Math.PI * 2 : T * 7 + i * Math.PI, r = s.portrait ? 1.06 + i * 0.1 : 0.86, h = s.portrait ? [1.42, 0.1, 0.5][i] + Math.sin(a * 2 + i) * 0.1 : 0.02 + Math.abs(Math.sin(T * 12 + i)) * 0.1;
+        b.root.position.set(Math.sin(a) * r, h, Math.cos(a) * r * (s.portrait ? 0.75 : 1));
+        b.root.rotation.set(0, a + (s.portrait ? -Math.PI / 2 : Math.PI / 2), 0);
+        b.root.scale.setScalar((s.portrait ? 0.3 : 0.46) * show);
+        b.move(T * (s.portrait ? 0.8 : 1.3) + i, { run: 1 });
+      });
+
+      const hop = s.cast?.key === "w" ? Math.sin(Math.min(1, s.cast.t * 1.4) * Math.PI) * 0.16 : 0, fall = smooth(0, 0.5, s.dead);
+      inner.position.y = float * (0.3 + Math.sin(T * 2.2) * 0.06) + hop + fall * 0.14 - Math.max(0, s.dead - 0.7) * 1.2;
+      inner.rotation.x = -fall * 1.5;
+      if (fall) for (const bone of ["Left", "Right"]) p.point(`shin${bone}`, v(0, -0.8, -0.6), fall * 0.5);
     },
   };
 }

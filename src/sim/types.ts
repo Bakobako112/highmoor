@@ -34,6 +34,11 @@ export type Phase = "solar" | "lunar";
 
 export type Growth = Partial<Record<"maxHp" | "damage" | "armor" | "magicResist" | "maxMana" | "hpRegen" | "manaRegen" | "attackSpeed" | "ap" | "speed" | "quick", number>>;
 
+/** A spell that hit a rainbow shield, and how things were just before it. */
+export type Aside = { at: number; from: number; amount: number; kind: DamageKind; look: Projectile["look"]; bewitch: number; before: Pick<Unit, (typeof HARM)[number]> };
+// everything a spell can leave on somebody
+export const HARM = ["slow", "stunUntil", "dash", "casting", "windup", "order", "burn", "starburn", "scorch", "gloom", "dragonfire", "foxfire", "haunted", "mark", "eclipsed", "dimUntil", "hiddenUntil", "revealedUntil"] as const;
+
 export type Unit = {
   id: number;
   kind: UnitKind;
@@ -117,6 +122,17 @@ export type Unit = {
   fragments: { count: number; restore: number; ready: number };
   garden: { power: number; until: number };
   diedAt: number;
+  // Mimi: her count on one enemy, the wild cannon, the rainbow shield and the dream
+  paws: { target: number; count: number };
+  overdrive: { amount: number; until: number };
+  ruffUntil: number;
+  dreamUntil: number;
+  // her attacks do more to this one
+  vulnerable: { by: number; until: number } | null;
+  // dream animals can stun this one again after that
+  petStun: number;
+  // the spell that is being turned around right now
+  aside: Aside | null;
   mark: { by: number; cast: number; until: number } | null;
   frenzy: { amount: number; until: number };
   // attacks a friend instead of an enemy
@@ -144,7 +160,7 @@ export type Unit = {
 
 export type Projectile = {
   id: number;
-  look: "ember" | "spark" | "toll" | "bolt" | "star" | "crescent" | "sun" | "moon" | "werewolf" | "beast" | "spirit" | "miracle" | "petal";
+  look: "ember" | "spark" | "toll" | "bolt" | "star" | "crescent" | "sun" | "moon" | "werewolf" | "beast" | "spirit" | "miracle" | "petal" | "paw" | "pawshot";
   team: Team;
   owner: number;
   pos: Vec;
@@ -156,6 +172,10 @@ export type Projectile = {
   // only for those that follow
   speed?: number;
   hit: Set<number>;
+  // stops at the first enemy
+  single?: boolean;
+  // a spell on its way back
+  rainbow?: boolean;
   onHit: (world: World, target: Unit) => void;
   onEnd?: (world: World) => void;
   // stops at the first one it touches, and this happens if that is a friend
@@ -177,6 +197,9 @@ export type Ring = {
 };
 
 export type Flower = { id: number; team: Team; owner: number; pos: Vec; until: number; onPick: (world: World, by: Unit) => void };
+
+/** A dream cat or dog. Nobody can hurt it. */
+export type Pet = { id: number; owner: number; kind: "cat" | "dog"; look: number; pos: Vec; facing: number; running: boolean; target: number | null; nextBite: number; bitAt: number; until: number };
 
 export type Patch = { id: number; team: Team; owner: number; pos: Vec; radius: number; until: number; perSecond: number };
 
@@ -218,6 +241,11 @@ export type GameEvent =
   | { type: "marked"; unit: number }
   | { type: "revived"; unit: number }
   | { type: "interrupted"; unit: number; key: Key }
+  | { type: "pawed"; target: number }
+  | { type: "oops"; target: number }
+  | { type: "ruffed"; unit: number; from: number }
+  | { type: "dream"; unit: number; seconds: number; radius: number }
+  | { type: "petbite"; target: number; stun: boolean }
   | { type: "bought" | "sold"; unit: number; item: string }
   | { type: "blocked"; unit: number }
   | { type: "braced"; unit: number }
@@ -233,6 +261,11 @@ export type World = {
   rings: Ring[];
   patches: Patch[];
   flowers: Flower[];
+  pets: Pet[];
+  // the projectile that is hitting somebody right now
+  striking: Projectile | null;
+  // whose rainbow shield just took a spell
+  turned: Unit[];
   timers: { at: number; run: (world: World) => void }[];
   events: GameEvent[];
   wave: number;

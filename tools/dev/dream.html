@@ -1,0 +1,10 @@
+<!doctype html><meta charset="utf-8"><base href="/"><style>body{margin:0;background:#222}canvas{display:block}</style><script type="module">
+// Mimi's things. ?k=pets|cannon|paw&v=height,distance,angle&t=time&run=1
+import * as THREE from "three"; import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js"; import { loadPets, buildBeast } from "/src/view/models/beasts.ts"; import { buildCannon, buildPaw, dreamTime, printSprite, RAINBOW } from "/src/view/dream.ts";
+const q = new URLSearchParams(location.search), num = (k, d) => +(q.get(k) ?? d), r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(innerWidth, innerHeight); r.toneMapping = THREE.ACESFilmicToneMapping; document.body.append(r.domElement);
+const s = new THREE.Scene(); s.background = new THREE.Color("#3a3050"); s.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.03).texture; s.environmentIntensity = 0.45; const sun = new THREE.DirectionalLight("#ffe0c0", 2.4); sun.position.set(-2, 4, 3); s.add(sun); const t = num("t", 1.3); dreamTime.value = t; const k = q.get("k") || "pets";
+if (k === "pets") { await loadPets(); for (let i = 0; i < 6; i++) { const b = buildBeast(i % 2 ? "dog" : "cat", undefined, undefined, i); b.move(t + i * 0.13, { run: num("run", 0), bite: num("bite", 0) }); b.root.position.set((i % 3) * 1.5 - 1.5, 0, i < 3 ? 0.9 : -0.9); b.root.rotation.y = num("turn", 0.5); s.add(b.root); } }
+if (k === "cannon") { const c = buildCannon(); s.add(c.root); }
+if (k === "paw") { const p = buildPaw(1); s.add(p.root); RAINBOW.forEach((c, i) => { const o = printSprite(c, 0.4); o.position.set(i * 0.5 - 1.2, 1.3, 0); s.add(o); }); }
+const c = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, 0.02, 80), [y, d, a] = (q.get("v") || "0.8,4,0.9").split(",").map(Number); c.position.set(Math.sin(a) * d, y + num("up", 0.5), Math.cos(a) * d); c.lookAt(0, y, num("z", 0)); r.render(s, c); r.render(s, c); window.done = 1;
+</script>

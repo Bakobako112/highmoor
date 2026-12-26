@@ -110,6 +110,9 @@ export type Pose = {
   // 0 alive, 1 gone
   dead: number;
   hp: number;
+  // Mimi: her cannon runs wild, and she is dreaming
+  wild?: boolean;
+  dream?: boolean;
   // champion screen: look at the camera
   portrait?: boolean;
 };

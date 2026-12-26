@@ -1,6 +1,7 @@
 import type { Growth, Key, Phase, Unit, Vec, World } from "../types";
 import { alina } from "./alina";
 import { maren } from "./maren";
+import { mimi } from "./mimi";
 import { jessie } from "./jessie";
 import { oru } from "./oru";
 import { wanderer } from "./wanderer";
@@ -8,7 +9,7 @@ import { zella } from "./zella";
 
 export type Ability = {
   name: string;
-  text: (level: number, ap?: number) => string;
+  text: (level: number, ap?: number, bonusDamage?: number) => string;
   cooldown: (level: number) => number;
   mana?: (level: number) => number;
   castTime: number;
@@ -33,6 +34,8 @@ export type Champion = {
   splash?: string;
   // the person in it stands right of the middle, move them over
   splashShift?: boolean;
+  // where they stand in the picture, for narrow screens. 0 left, 100 right
+  splashAt?: number;
   stats: Pick<Unit, "maxHp" | "damage" | "range" | "attackEvery" | "speed" | "armor" | "magicResist" | "hpRegen" | "radius" | "ranged"> & Partial<Pick<Unit, "maxMana" | "manaRegen">>;
   // which half comes first, for champions who switch
   phase?: Phase;
@@ -47,8 +50,11 @@ export type Champion = {
   care?: (world: World, unit: Unit) => { key: Key; aim: Vec } | null;
 };
 
-export const CHAMPIONS: Champion[] = [wanderer, jessie, zella, alina, maren, oru];
+export const CHAMPIONS: Champion[] = [mimi, wanderer, jessie, zella, alina, maren, oru];
 export const champion = (id: string) => CHAMPIONS.find((c) => c.id === id)!;
+
+/** Attack damage from items only. */
+export const bonusDamage = (unit: Unit) => { const { stats, growth } = champion(unit.champion!); return Math.max(0, unit.damage - stats.damage - (growth.damage ?? 0) * (unit.level - 1)); };
 
 export function abilityNow(world: World, unit: Unit, key: Key): Ability {
   const ability = champion(unit.champion!).abilities[key];

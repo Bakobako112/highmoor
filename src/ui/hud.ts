@@ -1,4 +1,4 @@
-import { abilityNow, champion } from "../sim/champions";
+import { abilityNow, bonusDamage, champion } from "../sim/champions";
 import { canSee, R_LEVEL, xpFor } from "../sim/combat";
 import { HALF_LENGTH, HALF_WIDTH, laneZ, STONES } from "../sim/map";
 import { KEYS, type Key, type Unit, type World } from "../sim/types";
@@ -23,7 +23,7 @@ export function createHud(world: World, me: Unit, onCast: (key: Key) => void) {
   const tip = $("tip");
   const showTip = (k: string) => {
     const a = k === "passive" ? null : { ...c.abilities[k as Key], name: abilityNow(world, me, k as Key).name };
-    tip.innerHTML = `<h3>${a?.name ?? c.passive.name}</h3><p>${a?.text(me.level, me.ap) ?? c.passive.text}</p><small>${a ? `Ready every ${cooldownOf(me, k as Key).toFixed(1)} seconds${a.mana ? `, costs ${costOf(me, k as Key)} mana` : ""}${k === "r" && !unlocked(me, "r") ? `. Opens at level ${R_LEVEL}` : ""}` : "Always on"}</small>`;
+    tip.innerHTML = `<h3>${a?.name ?? c.passive.name}</h3><p>${a?.text(me.level, me.ap, bonusDamage(me)) ?? c.passive.text}</p><small>${a ? `Ready every ${cooldownOf(me, k as Key).toFixed(1)} seconds${a.mana ? `, costs ${costOf(me, k as Key)} mana` : ""}${k === "r" && !unlocked(me, "r") ? `. Opens at level ${R_LEVEL}` : ""}` : "Always on"}</small>`;
     tip.hidden = false;
   };
   $("slots").onpointerover = (e) => { const b = (e.target as HTMLElement).closest("button"); if (b && e.pointerType === "mouse") showTip(b.dataset.k!); };

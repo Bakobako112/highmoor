@@ -9,7 +9,7 @@ import type { Skill } from "./sim/ai";
 import { champion, CHAMPIONS } from "./sim/champions";
 import { KEYS } from "./sim/types";
 import { icon } from "./ui/hud";
-import { loadBeasts, loadSparrow } from "./view/models/beasts";
+import { loadBeasts, loadPets, loadSparrow } from "./view/models/beasts";
 import { loadPerson } from "./view/models/people";
 import { createStage, PEOPLE, RIGS } from "./view/stage";
 import type { Rig } from "./view/kit";
@@ -60,6 +60,7 @@ function show(id: string) {
   for (const b of $("picks").querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.id === id));
   const splash = $<HTMLImageElement>("splash");
   splash.classList.toggle("shift", c.splashShift ?? false);
+  splash.style.setProperty("--at", `${c.splashAt ?? 50}%`);
   if (c.splash) { splash.src = c.splash; splash.alt = `${c.name}, ${c.title}`; }
   showArt(!!c.splash);
   if (!ready.has(id)) { for (const rig of models.values()) stage.scene.remove(rig.root); return; }
@@ -68,7 +69,7 @@ function show(id: string) {
 }
 const FACES: Record<string, string> = { oru: "oru-r", maren: "maren-passive" };
 $("picks").innerHTML = CHAMPIONS.map((c) => `<button data-id="${c.id}"><span class="arch">${icon(FACES[c.id] ?? c.id)}</span>${c.name}</button>`).join("");
-$("picks").addEventListener("click", (e) => { const b = (e.target as HTMLElement).closest("button"); if (b) { startAudio(); show(b.dataset.id!); if (b.dataset.id === "oru") sound.toll(); else if (b.dataset.id === "maren") sound.fire(); else if (b.dataset.id === "zella") sound.eclipse(); else if (b.dataset.id === "jessie") sound.howl(); else if (b.dataset.id === "wanderer") sound.miracle(); else sound.blessing(); } });
+$("picks").addEventListener("click", (e) => { const b = (e.target as HTMLElement).closest("button"); if (b) { startAudio(); show(b.dataset.id!); if (b.dataset.id === "oru") sound.toll(); else if (b.dataset.id === "maren") sound.fire(); else if (b.dataset.id === "zella") sound.eclipse(); else if (b.dataset.id === "jessie") sound.howl(); else if (b.dataset.id === "wanderer") sound.miracle(); else if (b.dataset.id === "mimi") sound.ruff(); else sound.blessing(); } });
 
 function toSelect() {
   match?.end();
@@ -122,6 +123,7 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) pause
 
 // where the camera stands on the champion screen: wide screens, then phones
 const VIEWS: Record<string, { far: number; high: number; look: number }[]> = {
+  mimi: [{ far: 5.4, high: 1.5, look: 1.26 }, { far: 7.8, high: 1.4, look: 0.42 }],
   wanderer: [{ far: 4.3, high: 1.25, look: 1.0 }, { far: 6.2, high: 1.2, look: 0.32 }],
   jessie: [{ far: 6.3, high: 1.7, look: 1.52 }, { far: 9.2, high: 1.6, look: 0.55 }],
   zella: [{ far: 6.1, high: 1.75, look: 1.62 }, { far: 9.4, high: 1.6, look: 0.5 }],
@@ -154,7 +156,7 @@ requestAnimationFrame(frame);
 
 // the splash is up already, the people walk in while you read: whoever you look at first, then the rest
 async function bring(id: string) {
-  await Promise.all([loadPerson(id, (part) => { parts.set(id, part); refreshStart(); }), id === "jessie" ? loadBeasts(() => {}) : id === "wanderer" ? loadSparrow() : null]);
+  await Promise.all([loadPerson(id, (part) => { parts.set(id, part); refreshStart(); }), id === "jessie" ? loadBeasts(() => {}) : id === "wanderer" ? loadSparrow() : id === "mimi" ? loadPets() : null]);
   ready.add(id);
   refreshStart();
   if (picked === id && !match) { const art = !$("splash").hidden; show(id); showArt(art && !!champion(id).splash); }

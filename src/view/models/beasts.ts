@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { clone } from "three/examples/jsm/utils/SkeletonUtils.js";
 
-export type Kind = "wolf" | "fox" | "werewolf" | "bird" | "bat" | "dragon" | "sparrow";
+export type Kind = "wolf" | "fox" | "werewolf" | "bird" | "bat" | "dragon" | "sparrow" | "cat" | "dog";
 const kinds = new Map<Kind, THREE.Object3D>();
 export const spiritTime = { value: 0 };
 
@@ -14,6 +14,31 @@ export async function loadBeasts(progress: (part: number) => void) {
 export async function loadSparrow() {
   const g = await new GLTFLoader().loadAsync("models/sparrow.glb");
   for (const o of [...g.scene.children]) kinds.set(o.name as Kind, o);
+}
+
+export async function loadPets() {
+  const g = await new GLTFLoader().loadAsync("models/pets.glb");
+  for (const o of [...g.scene.children]) kinds.set(o.name as Kind, o);
+}
+
+// Mimi's dreams: coat, pale fur, eyes
+const COATS: [string, string, string][] = [["#5a4a96", "#a99ae0", "#6ff0ea"], ["#8a5632", "#f3e6d2", "#5a2c14"], ["#e0a56c", "#fff2e2", "#58c8e6"], ["#efe4d6", "#d9a066", "#4a2a18"], ["#d676ac", "#ffe0f0", "#ffe27a"], ["#4fa3b8", "#dcfaff", "#7a3ad0"]];
+function fur(i: number) {
+  const [coat, pale, eyes] = COATS[i % COATS.length].map((c) => new THREE.Color(c));
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide, transparent: true });
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, { uCoat: { value: coat }, uPale: { value: pale }, uEyes: { value: eyes } });
+    s.fragmentShader = `uniform vec3 uCoat, uPale, uEyes;\n${s.fragmentShader}`
+      .replace("#include <color_fragment>", `vec3 part = vColor.rgb; float iris = smoothstep(.3, .45, part.g) * (1. - smoothstep(.6, .8, part.g)), black = smoothstep(.75, .9, part.g);
+        diffuseColor.rgb = mix(uCoat, uPale, smoothstep(.15, .7, part.r));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.95, .35, .42), smoothstep(.3, .8, part.b));
+        diffuseColor.rgb = mix(mix(diffuseColor.rgb, uEyes, iris), vec3(.02, .012, .03), black);`)
+      // a dream glows a little at the edges
+      .replace("#include <emissivemap_fragment>", `float edge = pow(1. - abs(dot(normal, normalize(vViewPosition))), 2.4);
+        totalEmissiveRadiance += (mix(uPale, vec3(.75, .6, 1.), .5) * edge * .75 + diffuseColor.rgb * .16) * (1. - black) + uEyes * iris * .5;`);
+  };
+  m.customProgramCacheKey = () => "pet";
+  return m;
 }
 
 /** Ghostly: see-through in the middle, bright at the edges, with light drifting along the body. */
@@ -79,12 +104,13 @@ function mould(m: THREE.ShaderMaterial) {
 
 export type Beast = { root: THREE.Group; bones: Record<string, THREE.Bone>; fade: (solid: number) => void; move: (time: number, how: { run?: number; bite?: number; flap?: number; glide?: number; rear?: number }) => void };
 
-export function buildBeast(kind: Exclude<Kind, "bat">, tint = TINT, edge = EDGE): Beast {
-  const root = new THREE.Group(), model = clone(kinds.get(kind)!), material = spirit(tint, edge), alive = kind === "sparrow", bones: Record<string, THREE.Bone> = {}, home: Record<string, THREE.Vector3> = {}, skins: THREE.SkinnedMesh[] = [];
+export function buildBeast(kind: Exclude<Kind, "bat">, tint = TINT, edge = EDGE, look = 0): Beast {
+  const root = new THREE.Group(), model = clone(kinds.get(kind)!), material = spirit(tint, edge), alive = kind === "sparrow", coat = kind === "cat" || kind === "dog" ? fur(look) : null, bones: Record<string, THREE.Bone> = {}, home: Record<string, THREE.Vector3> = {}, skins: THREE.SkinnedMesh[] = [];
   model.traverse((o) => {
     if ((o as THREE.Bone).isBone) { const name = o.name.replace(/_\d+$/, ""); bones[name] = o as THREE.Bone; home[name] = o.position.clone(); }
     if (o instanceof THREE.SkinnedMesh) {
       o.frustumCulled = false;
+      if (coat) { o.material = coat; o.castShadow = true; return; }
       if (alive) { o.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide }); o.castShadow = true; return; }
       o.material = material; o.renderOrder = 4; skins.push(o);
     }
@@ -148,10 +174,17 @@ export function buildBeast(kind: Exclude<Kind, "bat">, tint = TINT, edge = EDGE)
     },
   };
   gait.wolf = gait.fox = gait.hound;
+  // small ones run faster, and hold their tails up
+  gait.cat = gait.dog = (time, how) => {
+    const run = how.run ?? 0, wag = kind === "dog" ? S(time * 15) * 0.5 : S(time * 2.6) * 0.25;
+    gait.hound(time * 1.15, how);
+    set("tail1", 0.1 - run * 0.5, wag * 0.6); set("tail2", 0.05, wag); set("tail3", 0.1, wag * 1.1);
+    set("jaw", kind === "dog" ? 0.06 + S(time * 11) * 0.05 + (how.bite ?? 0) * 0.25 : (how.bite ?? 0) * 0.4);
+  };
   gait.sparrow = gait.bird;
   const step = gait[kind];
   step(0, {});
-  return { root, bones, fade(solid) { material.uniforms.uSolid.value = solid; root.visible = solid > 0.01; }, move: step };
+  return { root, bones, fade(solid) { material.uniforms.uSolid.value = solid; if (coat) coat.opacity = solid; root.visible = solid > 0.01; }, move: step };
 }
 
 /** Many bats in one draw call. Place them with setMatrixAt, the wings beat by themselves. */
