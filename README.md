@@ -1,5 +1,9 @@
 # Highmoor
 
+**Play it: [highmoor.vercel.app](https://highmoor.vercel.app)**
+
+[![Tiffany on the champion screen](public/share.jpg)](https://highmoor.vercel.app)
+
 A 3D arena game for the browser. Two watchfires stand on a moor at dusk. Lead your lanterns down the road with a friend at your side, beat the other two champions and put their fire out.
 
 ## Champions
