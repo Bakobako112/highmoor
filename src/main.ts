@@ -27,7 +27,7 @@ $("shop-close").innerHTML = G.close;
 // champion screen: your art, or the real model standing on the moor
 const models = new Map<string, Rig>(), ready = new Set(CHAMPIONS.map((c) => c.id).filter((id) => !PEOPLE.includes(id)));
 // a match needs four: you and any three others
-const parts = new Map<string, number>();
+const parts = new Map<string, number>(), asked = new Set<string>();
 function refreshStart() {
   const loaded = PEOPLE.map((id) => (ready.has(id) ? 1 : parts.get(id) ?? 0)).sort((a, b) => b - a), others = loaded.slice(0, 3).reduce((sum, x) => sum + x, 0) / 3;
   const done = stage ? Math.min(others, ready.has(picked) ? 1 : 0.5 + (parts.get(picked) ?? 0) / 2) : 0;
@@ -105,7 +105,7 @@ function show(id: string) {
 }
 const VOICES: Record<string, () => void> = { oru: sound.toll, maren: sound.fire, zella: sound.eclipse, jessie: sound.howl, wanderer: sound.miracle, mimi: sound.ruff, laura: sound.momentum, tiffany: sound.entrance, alina: sound.wish };
 $("picks").innerHTML = CHAMPIONS.map((c) => `<button data-id="${c.id}"><img src="${card(c.id)}" alt=""><span>${c.name}</span></button>`).join("");
-$("picks").addEventListener("click", (e) => { const id = (e.target as HTMLElement).closest("button")?.dataset.id; if (id) { startAudio(); show(id); VOICES[id]?.(); } });
+$("picks").addEventListener("click", (e) => { const id = (e.target as HTMLElement).closest("button")?.dataset.id; if (id) { startAudio(); show(id); void bring(id); VOICES[id]?.(); } });
 show(picked);
 
 function toSelect() {
@@ -208,12 +208,22 @@ stage = await createStage($<HTMLCanvasElement>("view"));
 show(picked);
 requestAnimationFrame(frame);
 
-// your art is up already, the people walk in while you read: whoever you look at first, then the rest
+// your art is up already, the people walk in while you read. whoever you look at comes first, the others one by one, the
+// lightest first, so Play opens after the fourth and not after everybody
+const QUEUE = ["maren", "zella", "alina", "laura", "wanderer", "mimi", "tiffany", "jessie"];
 async function bring(id: string) {
-  await Promise.all([loadPerson(id, (part) => { parts.set(id, part); refreshStart(); }), id === "jessie" ? loadBeasts(() => {}) : id === "wanderer" ? loadSparrow() : id === "mimi" ? loadPets() : null]);
-  ready.add(id);
+  if (ready.has(id) || asked.has(id)) return;
+  asked.add(id);
+  try {
+    await Promise.all([loadPerson(id, (part) => { parts.set(id, part); refreshStart(); }), id === "jessie" ? loadBeasts(() => {}) : id === "wanderer" ? loadSparrow() : id === "mimi" ? loadPets() : null]);
+    ready.add(id);
+  } catch { parts.delete(id); } // the connection dropped, it gets another try below
+  asked.delete(id);
   refreshStart();
-  if (picked === id && !match) show(id);
+  if (ready.has(id) && picked === id && !match) show(id);
 }
 await bring(picked);
-await Promise.all(PEOPLE.filter((id) => !ready.has(id)).map(bring));
+for (let round = 0; round < 5 && PEOPLE.some((id) => !ready.has(id)); round++) {
+  if (round) await new Promise((done) => setTimeout(done, 3000));
+  for (const id of [...new Set([...QUEUE, ...PEOPLE])]) if (PEOPLE.includes(id)) await bring(id);
+}
