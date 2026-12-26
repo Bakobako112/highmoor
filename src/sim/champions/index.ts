@@ -38,7 +38,6 @@ export type Champion = {
   phase?: Phase;
   // added every level
   growth: Growth;
-  perGold: Growth;
   passive: { name: string; text: string };
   abilities: Record<Key, Ability>;
   onAttack: (world: World, unit: Unit, target: Unit) => void;

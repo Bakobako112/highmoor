@@ -1,3 +1,4 @@
+import { CROWN, CUP, FOX, has, HOOK, KIND, MAUL, MIRROR, NETTLE, RIBBON, SICKLE, STONE, THIRD, THORNS } from "./items";
 import { dist } from "./map";
 import type { Blessing, DamageKind, Growth, Unit, Vec, Via, World } from "./types";
 
@@ -9,6 +10,9 @@ export const byId = (world: World, id: number) => world.units.find((u) => u.id =
 export const enemiesOf = (world: World, unit: { team: number }) => world.units.filter((u) => !u.dead && u.team !== unit.team);
 export const near = (world: World, unit: { team: number }, pos: Vec, radius: number) =>
   enemiesOf(world, unit).filter((u) => dist(u.pos, pos) <= radius + u.radius);
+
+// long matches have to end some time: both watchfires get weaker
+export const BURN_LOW = 900;
 
 // a hidden champion is only seen up close, a dimmed one only sees what is close
 export const HIDE_RANGE = 4;
@@ -38,20 +42,25 @@ export function stun(world: World, unit: Unit, seconds: number) {
   unit.windup = null;
 }
 
-// healing and shields are stronger if whoever gives them stands in a garden
-const power = (world: World, from: Unit) => (from.garden.until > world.time ? 1 + from.garden.power : 1);
+// healing and shields are stronger if whoever gives them stands in a garden or carries a Kind Lantern
+const power = (world: World, from: Unit) => 1 + (from.garden.until > world.time ? from.garden.power : 0) + (has(from, "kind") ? KIND : 0);
+
+function helped(world: World, unit: Unit, from: Unit) {
+  unit.helpedBy.set(from.id, world.time);
+  if (has(from, "ribbon")) for (const u of [unit, from]) if (u.haste.until <= world.time || u.haste.amount <= RIBBON.speed) u.haste = { amount: RIBBON.speed, until: world.time + RIBBON.seconds };
+}
 
 export function shield(world: World, unit: Unit, amount: number, seconds: number, from = unit) {
   unit.shield = (unit.shieldUntil > world.time ? unit.shield : 0) + amount * power(world, from);
   unit.shieldUntil = Math.max(unit.shieldUntil, world.time + seconds);
-  if (from !== unit) unit.helpedBy.set(from.id, world.time);
+  if (from !== unit) helped(world, unit, from);
 }
 
 export function heal(world: World, unit: Unit, amount: number, spare?: { seconds: number }, from = unit) {
   if (unit.dead) return;
-  amount *= power(world, from);
+  amount *= power(world, from) * (unit.nettleUntil > world.time ? 1 - NETTLE.less : 1);
   const used = Math.min(amount, unit.maxHp - unit.hp);
-  if (from !== unit && used > 0) unit.helpedBy.set(from.id, world.time);
+  if (from !== unit && used > 0) helped(world, unit, from);
   unit.hp += used;
   world.events.push({ type: "heal", target: unit.id, amount: Math.round(amount) });
   if (spare && amount > used) shield(world, unit, amount - used, spare.seconds);
@@ -74,11 +83,20 @@ export const resist = (target: Unit, kind: DamageKind) => (kind === "true" ? 1 :
 
 export function hurt(world: World, source: Unit, target: Unit, amount: number, big = false, kind: DamageKind = "physical", via: Via = "extra") {
   if (target.dead || world.winner !== null) return;
-  let left = amount * resist(target, kind);
+  const duel = source.kind === "champion" && target.kind === "champion" && source.team !== target.team;
+  // small ticks don't use up the mirror
+  if (duel && kind === "magic" && amount > 20 && has(target, "mirror") && (target.itemReady.mirror ?? 0) <= world.time) {
+    target.itemReady.mirror = world.time + MIRROR;
+    world.events.push({ type: "blocked", unit: target.id });
+    return;
+  }
+  let left = amount * (kind === "physical" && via === "attack" && has(source, "maul") ? 100 / (100 + target.armor * (1 - MAUL)) : resist(target, kind));
+  if (duel && has(source, "sickle") && target.hp < target.maxHp * SICKLE.below) left *= 1 + SICKLE.more;
+  target.hurtAt = world.time;
   if (target.kind === "watchfire") {
     // the fire is hard to put out without lanterns next to it
     const helped = world.units.some((u) => u.kind === "lantern" && !u.dead && u.team !== target.team && dist(u.pos, target.pos) < 10);
-    left *= helped ? 0.8 : 0.25;
+    left *= (helped ? 0.8 : 0.25) * (world.time > BURN_LOW ? 2 : 1);
   }
   if (source.kind === "champion" && target.kind === "champion") {
     // hitting a friend is the fault of whoever cast the spell
@@ -101,7 +119,25 @@ export function hurt(world: World, source: Unit, target: Unit, amount: number, b
   }
   target.hp -= left;
   if (target.hp <= 0) die(world, target, source);
+  if (source.items.length || target.items.length) useItems(world, source, target, left, kind, via, duel);
   if (via !== "extra" && target.kind === "champion" && target.team !== source.team) useBlessings(world, source, target, via);
+}
+
+function useItems(world: World, source: Unit, target: Unit, dealt: number, kind: DamageKind, via: Via, duel: boolean) {
+  if (duel && has(source, "nettle")) target.nettleUntil = world.time + NETTLE.seconds;
+  if (duel && kind === "magic" && !target.dead && has(source, "foxfire")) target.foxfire = { source: source.id, perSecond: ((target.maxHp * FOX.share) / FOX.seconds) * resist(target, "magic"), until: world.time + FOX.seconds };
+  if (!target.dead && target.hp < target.maxHp * STONE.below && has(target, "standing") && (target.itemReady.standing ?? 0) <= world.time) {
+    target.itemReady.standing = world.time + STONE.wait;
+    shield(world, target, target.maxHp * STONE.shield, STONE.seconds);
+    world.events.push({ type: "braced", unit: target.id });
+  }
+  if (via !== "attack") return;
+  if (!source.dead && has(source, "hook")) source.hp = Math.min(source.maxHp, source.hp + dealt * HOOK * (source.nettleUntil > world.time ? 1 - NETTLE.less : 1));
+  if (has(source, "kestrel") && ++source.strikes % 3 === 0) {
+    world.events.push({ type: "peck", target: target.id });
+    hurt(world, source, target, THIRD(source), false, "magic");
+  }
+  if (duel && has(target, "thorns")) hurt(world, target, source, THORNS(target), false, "magic");
 }
 
 function useBlessings(world: World, holder: Unit, target: Unit, via: Via) {
@@ -119,7 +155,7 @@ function die(world: World, unit: Unit, killer: Unit) {
   unit.dead = true;
   unit.diedAt = world.time;
   unit.garden.until = 0;
-  unit.casting = unit.windup = unit.dash = unit.burn = unit.starburn = unit.mark = unit.scorch = unit.gloom = unit.eclipsed = unit.shadow = unit.dragonfire = unit.haunted = unit.guard = null;
+  unit.casting = unit.windup = unit.dash = unit.burn = unit.starburn = unit.mark = unit.scorch = unit.gloom = unit.eclipsed = unit.shadow = unit.dragonfire = unit.haunted = unit.guard = unit.foxfire = null;
   unit.order = { type: "idle" };
   unit.blessings = [];
   if (unit.dragonUntil > world.time) { unit.dragonUntil = 0; world.events.push({ type: "human", unit: unit.id }); }
@@ -146,7 +182,11 @@ function die(world: World, unit: Unit, killer: Unit) {
     unit.respawnAt = world.time + 5 + unit.level * 1.5;
     if (won) { killer.kills++; gainGold(killer, 220); }
     for (const u of helpers) if (u !== killer) { u.assists++; gainGold(u, 110); }
-    for (const u of new Set(won ? [killer, ...helpers] : helpers)) for (const b of u.blessings) if (b.until > world.time) b.onTakedown?.(world, u);
+    for (const u of new Set(won ? [killer, ...helpers] : helpers)) {
+      for (const b of u.blessings) if (b.until > world.time) b.onTakedown?.(world, u);
+      if (has(u, "crown") && u.crown < CROWN.most) { u.crown++; u.ap += CROWN.ap; }
+      if (has(u, "cup")) u.mana = Math.min(u.maxMana, u.mana + u.maxMana * CUP);
+    }
   } else if (won) {
     killer.lanterns++;
     gainGold(killer, 20);
@@ -170,17 +210,15 @@ export function revive(world: World, unit: Unit, hp: number) {
   world.events.push({ type: "revived", unit: unit.id });
 }
 
-function grow(unit: Unit, by: Growth, times: number) {
+export function grow(unit: Unit, by: Growth, times: number) {
   for (const [key, amount] of Object.entries(by) as [keyof Growth, number][]) unit[key] += amount * times;
-  unit.hp += (by.maxHp ?? 0) * times;
-  unit.mana += (by.maxMana ?? 0) * times;
+  if (!unit.dead) unit.hp = Math.max(1, unit.hp + (by.maxHp ?? 0) * times);
+  unit.mana = Math.max(0, unit.mana + (by.maxMana ?? 0) * times);
 }
 
-// no shop yet, so gold makes a champion stronger right away
 export function gainGold(unit: Unit, amount: number) {
-  const before = Math.floor(unit.gold / 100);
   unit.gold += amount;
-  grow(unit, unit.perGold, Math.floor(unit.gold / 100) - before);
+  unit.earned += amount;
 }
 
 export function gainXp(world: World, unit: Unit, amount: number) {

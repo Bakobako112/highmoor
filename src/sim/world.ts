@@ -3,7 +3,9 @@ import { BETRAYAL_RANGE } from "./champions/alina";
 import { DRAGON_SPEED, GUARD_MANA } from "./champions/jessie";
 import { FLOWER_REACH, GARDEN_SPEED } from "./champions/wanderer";
 import { byId, canSee, dash, DIM_SIGHT, enemiesOf, gainGold, gainXp, hurt, near, R_LEVEL } from "./combat";
+import { BELL, FOG, has, START_GOLD } from "./items";
 import { direction, dist, HEARTH, HEARTH_RADIUS, keepInside, laneZ, WATCHFIRE } from "./map";
+import { atHome } from "./shop";
 import { KEYS, type Key, type Team, type Unit, type UnitKind, type Vec, type World } from "./types";
 
 const WAVE_EVERY = 21;
@@ -23,7 +25,8 @@ function makeUnit(world: World, kind: UnitKind, team: Team, pos: Vec, stats: Par
   const unit: Unit = {
     id: world.nextId++, kind, team, ranged: false, pos: { ...pos }, facing: team === 0 ? 0 : Math.PI, radius: 0.6,
     maxHp, hp: maxHp, shield: 0, shieldUntil: 0, damage: 10, range: 2, attackEvery: 1.2, speed: 4, armor: 0,
-    magicResist: 0, attackSpeed: 0, ap: 0, mana: stats.maxMana ?? 0, maxMana: 0, hpRegen: 0, manaRegen: 0, gold: 0, growth: {}, perGold: {},
+    magicResist: 0, attackSpeed: 0, ap: 0, mana: stats.maxMana ?? 0, maxMana: 0, hpRegen: 0, manaRegen: 0, growth: {},
+    quick: 0, usesMana: (stats.maxMana ?? 0) > 0, gold: 0, earned: 0, items: [], itemReady: {}, foxfire: null, nettleUntil: 0, crown: 0, strikes: 0, hurtAt: -99,
     order: { type: "idle" }, nextAttack: 0, windup: null, casting: null, cooldowns: { q: 0, w: 0, e: 0, r: 0 },
     slow: { amount: 0, until: 0 }, haste: { amount: 0, until: 0 }, steadyUntil: 0, stunUntil: 0, dash: null, burn: null, starburn: null,
     phase: null, scorch: null, gloom: null, eclipsed: null, dualUntil: 0, longUntil: 0, shadow: null, hiddenUntil: 0, revealedUntil: 0, dimUntil: 0,
@@ -49,10 +52,10 @@ export function createWorld(champions: [Side, Side], seed = 1): World {
     const side = listOf(champions[team]);
     side.forEach((id, i) => {
       const c = champion(id), spot = { x: HEARTH[team].x, z: HEARTH[team].z + (i - (side.length - 1) / 2) * 3 };
-      makeUnit(world, "champion", team, spot, { champion: id, ...c.stats, phase: c.phase ?? null, support: c.care !== undefined, growth: c.growth, perGold: c.perGold });
+      makeUnit(world, "champion", team, spot, { champion: id, ...c.stats, phase: c.phase ?? null, support: c.care !== undefined, growth: c.growth, gold: START_GOLD, earned: START_GOLD });
     });
     // a fire that two champions can reach has to last longer
-    makeUnit(world, "watchfire", team, WATCHFIRE[team], { maxHp: 1100 + side.length * 1200, damage: 105, range: 9.5, attackEvery: 1.1, armor: 20, magicResist: 20, radius: 1.7, speed: 0, ranged: true });
+    makeUnit(world, "watchfire", team, WATCHFIRE[team], { maxHp: 1100 + side.length * 1000, damage: 105, range: 9.5, attackEvery: 1.1, armor: 20, magicResist: 20, radius: 1.7, speed: 0, ranged: true });
   }
   return world;
 }
@@ -84,6 +87,8 @@ export const unlocked = (unit: Unit, key: Key) => key !== "r" || unit.level >= R
 
 export const costOf = (unit: Unit, key: Key) => champion(unit.champion!).abilities[key].mana?.(unit.level) ?? 0;
 
+export const cooldownOf = (unit: Unit, key: Key) => champion(unit.champion!).abilities[key].cooldown(unit.level) / (1 + unit.quick);
+
 const again = (world: World, unit: Unit, key: Key) => champion(unit.champion!).abilities[key].again?.ready(world, unit) ?? false;
 
 export function canCast(world: World, unit: Unit, key: Key) {
@@ -101,7 +106,7 @@ export function cast(world: World, unit: Unit, key: Key, aim: Vec): boolean {
   }
   unit.hiddenUntil = 0;
   unit.mana -= costOf(unit, key);
-  unit.cooldowns[key] = world.time + ability.cooldown(unit.level);
+  unit.cooldowns[key] = world.time + cooldownOf(unit, key);
   if (dist(unit.pos, aim) > 0.1 && (ability.aim.shape === "line" || ability.aim.shape === "circle")) {
     const d = direction(unit.pos, aim, unit.facing);
     unit.facing = Math.atan2(d.z, d.x);
@@ -197,7 +202,10 @@ export function speedOf(world: World, unit: Unit) {
   return unit.speed * (1 - slowed) * (1 + hasted + (unit.guard?.speed ?? 0) + (unit.garden.until > world.time ? GARDEN_SPEED : 0) + (unit.dragonUntil > world.time ? DRAGON_SPEED : 0));
 }
 
-export const attackTime = (world: World, unit: Unit) => unit.attackEvery / (1 + unit.attackSpeed + (unit.frenzy.until > world.time ? unit.frenzy.amount : 0));
+export function attackTime(world: World, unit: Unit) {
+  const rung = world.units.some((u) => u.kind === "champion" && u.team !== unit.team && !u.dead && has(u, "bell") && dist(u.pos, unit.pos) <= BELL.range);
+  return unit.attackEvery / (1 + unit.attackSpeed + (unit.frenzy.until > world.time ? unit.frenzy.amount : 0)) / (rung ? 1 - BELL.slower : 1);
+}
 
 /** Who a bewitched champion hits instead: the closest friend, if one is near. */
 function betrayed(world: World, unit: Unit) {
@@ -225,18 +233,20 @@ function updateUnit(world: World, unit: Unit, dt: number) {
     unit.hp = Math.min(unit.hp, unit.maxHp);
     unit.feast = { total: 0, stacks: 0, until: 0 };
   }
-  for (const key of ["burn", "starburn", "scorch", "dragonfire"] as const) {
+  for (const key of ["burn", "starburn", "scorch", "dragonfire", "foxfire"] as const) {
     const fire = unit[key];
     if (!fire) continue;
     const source = byId(world, fire.source);
     if (fire.until <= world.time || !source) unit[key] = null;
-    else { unit.hp -= fire.perSecond * dt; if (unit.hp <= 0) { unit.hp = 1; hurt(world, source, unit, 50); return; } }
+    else { unit.hurtAt = world.time; unit.hp -= fire.perSecond * dt; if (unit.hp <= 0) { unit.hp = 1; hurt(world, source, unit, 50); return; } }
   }
   if (unit.shadow && unit.shadow.until <= world.time) unit.shadow = null;
   if (unit.kind === "champion") {
     gainXp(world, unit, dt * 1.4);
     gainGold(unit, dt * 1.6);
-    const home = dist(unit.pos, HEARTH[unit.team]) < HEARTH_RADIUS;
+    const home = atHome(unit);
+    if (!home) for (const s of unit.items) s.fresh = false;
+    if (world.time - unit.hurtAt > FOG.calm && has(unit, "fog")) unit.hp = Math.min(unit.maxHp, unit.hp + unit.maxHp * FOG.share * dt);
     unit.hp = Math.min(unit.maxHp, unit.hp + dt * (home ? unit.maxHp * 0.16 : unit.hpRegen / 2));
     unit.mana = Math.min(unit.maxMana, unit.mana + dt * (home ? unit.maxMana * 0.2 : unit.manaRegen / 2));
     if (dist(unit.pos, HEARTH[unit.team === 0 ? 1 : 0]) < HEARTH_RADIUS) {
@@ -378,6 +388,7 @@ function updatePatches(world: World, dt: number) {
     if (!owner) continue;
     for (const u of near(world, p, p.pos, p.radius)) {
       if (u.kind === "watchfire") continue;
+      u.hurtAt = world.time;
       u.hp -= p.perSecond * dt;
       if (u.hp <= 0) { u.hp = 1; hurt(world, owner, u, 50); }
     }

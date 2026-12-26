@@ -67,8 +67,7 @@ export const jessie: Champion = {
     "There is one more, very old and very large. It has no body of its own, so she lends it hers.",
   ],
   stats: { maxHp: 750, damage: 50, range: far(525), attackEvery: 1.6, speed: 6.1, armor: 33, magicResist: 30, hpRegen: 7, maxMana: 470, manaRegen: 9, radius: 0.75, ranged: true },
-  growth: { maxHp: 103, maxMana: 46, hpRegen: 0.55, manaRegen: 0.9, damage: 3, attackSpeed: 0.02, armor: 4.5, magicResist: 1.3 },
-  perGold: { ap: 7.5, maxHp: 28 },
+  growth: { maxHp: 130, maxMana: 46, hpRegen: 0.55, manaRegen: 0.9, damage: 3, attackSpeed: 0.02, armor: 4.5, magicResist: 1.3, ap: 22 },
   passive: { name: "Bestial Companions", text: "When her abilities hurt an enemy champion, a spirit beast runs at them and bites for extra damage. Every 3 seconds at most for each enemy." },
   abilities: {
     q: {

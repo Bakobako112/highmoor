@@ -115,7 +115,8 @@ const toggleSound = () => { muted = !muted; setMuted(muted); $("mute").textConte
 $("mute").addEventListener("click", toggleSound);
 addEventListener("keydown", (e) => {
   if (e.code === "KeyM") toggleSound();
-  if (e.code === "Escape" && match && !menu.open && !match.aiming) { e.preventDefault(); pause(); }
+  if (e.code === "Escape" && match?.shop.open) { e.preventDefault(); match.shop.toggle(false); }
+  else if (e.code === "Escape" && match && !menu.open && !match.aiming) { e.preventDefault(); pause(); }
 });
 document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
 

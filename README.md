@@ -29,7 +29,13 @@ npm run dev
 | Mouse wheel | Zoom |
 | Esc | Pause |
 
-R opens at level 3. Your hearth heals you and fills your mana. Gold makes you stronger right away, there is no shop. A watchfire barely burns down unless one of your lanterns is near it.
+R opens at level 3. Your hearth heals you and fills your mana. Gold is for the shop. A watchfire barely burns down unless one of your lanterns is near it. After 15 minutes both fires burn low, so no match goes on forever.
+
+## Shop
+
+Press P (or tap your gold). 27 items, six slots. Nine of them are simple parts, and the others are built from those, so parts you carry make the big item cheaper. You can buy and sell at your hearth, or while you wait to come back. Whatever you just bought goes back for the full price until you walk away, later for 70%. "Buy for me" follows the list in `src/sim/items.ts`, the computer players do too.
+
+Everything about an item is in that file: price, parts, numbers and text. The icons are photos of small 3D models, made in `tools/dev/items.js`.
 
 ## How it's built
 

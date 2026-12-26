@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Highmoor arena</title>
-<meta name="claude:search" content="Highmoor, an original 3D battle arena game in the browser (MOBA style). Pick a champion: Lucia the Little Wanderer, a child who heals friends, grows gardens and brings the fallen back with a tree of life, Jessie the Beast Caller, who sends spirit wolves, a werewolf and bats and turns into a dragon, Zella the Eclipse Accomplice, a mage who switches between sun and moon and darkens the moor with a total eclipse, Alina the Star Baroness, a mage who rains stars and shields friends, Maren the Lamplighter with a burning pole, or Oru, a stone giant with a bell in its chest. Two against two with the computer, each with a passive and Q W E R. Lead walking lanterns down the road and put out the other side's watchfire. Dusk moorland with heather, standing stones and mist.">
+<meta name="claude:search" content="Highmoor, an original 3D battle arena game in the browser (MOBA style). Pick a champion: Lucia the Little Wanderer, a child who heals friends, grows gardens and brings the fallen back with a tree of life, Jessie the Beast Caller, who sends spirit wolves, a werewolf and bats and turns into a dragon, Zella the Eclipse Accomplice, a mage who switches between sun and moon and darkens the moor with a total eclipse, Alina the Star Baroness, a mage who rains stars and shields friends, Maren the Lamplighter with a burning pole, or Oru, a stone giant with a bell in its chest. Two against two with the computer, each with a passive and Q W E R. Lead walking lanterns down the road and put out the other side's watchfire. Spend gold in the shop on 27 items: parts build into lanterns, blades, coats, bells and boots. Dusk moorland with heather, standing stones and mist.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M14 3h4v4c6 1 8 6 8 12 0 5 1 6 3 8H3c2-2 3-3 3-8C6 13 8 8 14 7z' fill='%23e0a32e'/></svg>">
 </head>
@@ -41,18 +41,24 @@
       <div class="hp" id="hp"><i class="fill"></i><i class="shield"></i><span></span></div>
       <div class="hp mana" id="mana" hidden><i class="fill"></i><span></span></div>
       <div class="xp" id="xp"><i></i></div>
-      <div class="purse"><span id="purse"></span><span id="power"></span></div>
+      <div class="numbers" id="numbers"></div>
     </div>
+    <div class="bag"><div id="items" aria-label="Your items"></div><button id="shop-open" aria-expanded="false" aria-controls="shop"><span id="purse" aria-label="Gold">0</span> gold<kbd>P</kbd></button></div>
   </div>
   <canvas id="map" width="220" height="100" aria-hidden="true"></canvas>
   <div class="corner"><button id="mute" aria-pressed="false">Sound on</button><button id="pause">Pause</button></div>
   <div id="tip" role="tooltip" hidden></div>
+  <section id="shop" role="dialog" aria-label="Shop" tabindex="-1" hidden>
+    <header><h2>The pedlar</h2><p><b id="shop-gold">0</b> gold</p><span id="fits" class="soft"></span><label><input type="checkbox" id="auto"><span>Buy for me</span></label><button id="shop-close">Close</button></header>
+    <div class="wares"><div id="shelves"></div><div id="others"></div></div>
+    <div id="detail"></div>
+  </section>
 </div>
 
 <dialog id="menu" aria-labelledby="menu-title">
   <h2 id="menu-title">Paused</h2>
-  <dl><dt>Right-click or tap</dt><dd>Move, or attack what you clicked</dd><dt>Q W E R</dt><dd>Hold to aim, let go to cast</dd><dt>A</dt><dd>Attack the nearest enemy</dd><dt>S</dt><dd>Stop</dd><dt>Mouse wheel</dt><dd>Zoom</dd><dt>M</dt><dd>Sound</dd></dl>
-  <p>Walk beside your lanterns and put out the other watchfire. It barely burns down unless a lantern is close to it. Your hearth heals you. Gold makes you stronger right away, there is nothing to buy.</p>
+  <dl><dt>Right-click or tap</dt><dd>Move, or attack what you clicked</dd><dt>Q W E R</dt><dd>Hold to aim, let go to cast</dd><dt>A</dt><dd>Attack the nearest enemy</dd><dt>S</dt><dd>Stop</dd><dt>Mouse wheel</dt><dd>Zoom</dd><dt>P</dt><dd>Shop</dd><dt>M</dt><dd>Sound</dd></dl>
+  <p>Walk beside your lanterns and put out the other watchfire. It barely burns down unless a lantern is close to it. Your hearth heals you, and it is where you spend your gold. You can also shop while you wait to come back.</p>
   <div class="row"><button id="resume" class="main">Keep playing</button><button id="leave">Leave match</button></div>
   <p class="credit">Human model from MakeHuman, movement from CMU motion capture, sky from Poly Haven.</p>
 </dialog>

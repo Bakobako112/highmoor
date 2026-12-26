@@ -5,7 +5,7 @@ import type { Unit, Vec, World } from "../types";
 import { byLevel, far, lastRank, n, rank } from "./numbers";
 
 // matches are much shorter here, so the big spell comes back sooner
-const R_SPEED = 2.4;
+const R_SPEED = 1.35;
 
 const Q = { mana: [60, 65, 70, 75, 80], wait: [8, 7.5, 7, 6.5, 6], hit: [70, 105, 140, 175, 210], slow: [0.25, 0.3, 0.35, 0.4, 0.45], burn: [20, 30, 40, 50, 60], range: far(900), radius: far(250) };
 const W = { mana: [70, 75, 80, 85, 90], wait: [15, 14, 13, 12, 11], shield: [60, 90, 120, 150, 180], heal: [20, 30, 40, 50, 60], range: far(700) };
@@ -56,7 +56,6 @@ export const alina: Champion = {
   ],
   stats: { maxHp: 560, damage: 52, range: far(550), attackEvery: 1 / 0.625, speed: 6.1, armor: 22, magicResist: 30, hpRegen: 5.5, maxMana: 440, manaRegen: 8, radius: 0.75, ranged: true },
   growth: { maxHp: 104, maxMana: 48, hpRegen: 0.55, manaRegen: 0.8, damage: 3, attackSpeed: 0.02, armor: 4.5, magicResist: 1.3 },
-  perGold: { ap: 3 },
   passive: { name: "Falling Stars", text: "When her abilities hurt an enemy champion, a star falls on them for true damage and marks them for 4 seconds. Her next ability uses up the mark for extra damage." },
   abilities: {
     q: {

@@ -2,7 +2,7 @@ import { abilityNow, champion } from "../sim/champions";
 import { canSee, R_LEVEL, xpFor } from "../sim/combat";
 import { HALF_LENGTH, HALF_WIDTH, laneZ, STONES } from "../sim/map";
 import { KEYS, type Key, type Unit, type World } from "../sim/types";
-import { costOf, fireOf, heroesOf, unlocked } from "../sim/world";
+import { cooldownOf, costOf, fireOf, heroesOf, unlocked } from "../sim/world";
 import { ICONS } from "./icons";
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -23,14 +23,14 @@ export function createHud(world: World, me: Unit, onCast: (key: Key) => void) {
   const tip = $("tip");
   const showTip = (k: string) => {
     const a = k === "passive" ? null : { ...c.abilities[k as Key], name: abilityNow(world, me, k as Key).name };
-    tip.innerHTML = `<h3>${a?.name ?? c.passive.name}</h3><p>${a?.text(me.level, me.ap) ?? c.passive.text}</p><small>${a ? `Ready every ${a.cooldown(me.level).toFixed(1)} seconds${a.mana ? `, costs ${costOf(me, k as Key)} mana` : ""}${k === "r" && !unlocked(me, "r") ? `. Opens at level ${R_LEVEL}` : ""}` : "Always on"}</small>`;
+    tip.innerHTML = `<h3>${a?.name ?? c.passive.name}</h3><p>${a?.text(me.level, me.ap) ?? c.passive.text}</p><small>${a ? `Ready every ${cooldownOf(me, k as Key).toFixed(1)} seconds${a.mana ? `, costs ${costOf(me, k as Key)} mana` : ""}${k === "r" && !unlocked(me, "r") ? `. Opens at level ${R_LEVEL}` : ""}` : "Always on"}</small>`;
     tip.hidden = false;
   };
   $("slots").onpointerover = (e) => { const b = (e.target as HTMLElement).closest("button"); if (b && e.pointerType === "mouse") showTip(b.dataset.k!); };
   $("slots").onpointerout = () => { tip.hidden = true; };
   $("slots").onclick = (e) => { const b = (e.target as HTMLElement).closest("button"); if (b && b.dataset.k !== "passive") onCast(b.dataset.k as Key); b?.blur(); };
 
-  let quiet = 0;
+  let quiet = 0, numbers = "";
   const map = $("map") as HTMLCanvasElement, m = map.getContext("2d")!;
   const at = (x: number, z: number): [number, number] => [110 + (x / HALF_LENGTH) * 100, 50 + (z / HALF_WIDTH) * 41];
   const [ourFire, theirFire] = [fireOf(world, 0), fireOf(world, 1)];
@@ -54,8 +54,8 @@ export function createHud(world: World, me: Unit, onCast: (key: Key) => void) {
       shield.style.width = `${Math.min(20, (me.shield / me.maxHp) * 100)}%`;
       text.textContent = me.dead ? `Back in ${Math.ceil(me.respawnAt - world.time)}` : `${Math.ceil(me.hp)} of ${Math.round(me.maxHp)}`;
       if (me.maxMana) { const [blue, left] = [...$("mana").children] as HTMLElement[]; blue.style.width = `${(me.mana / me.maxMana) * 100}%`; left.textContent = `${Math.floor(me.mana)} of ${Math.round(me.maxMana)}`; }
-      $("purse").textContent = `${Math.floor(me.gold)} gold`;
-      $("power").textContent = me.ap ? `${Math.round(me.ap)} ability power` : "";
+      const now = [[me.damage, "attack"], [me.ap, "power"], [me.armor, "armor"], [me.magicResist, "resist"]].map(([v, label]) => `<span><b>${Math.round(v as number)}</b> ${label}</span>`).join("");
+      if (now !== numbers) $("numbers").innerHTML = numbers = now;
       ($("xp").firstElementChild as HTMLElement).style.width = `${me.level >= 8 ? 100 : (me.xp / xpFor(me.level)) * 100}%`;
       if (me.phase) for (const el of twoHalves) el.dataset.half = me.dualUntil > world.time ? "both" : me.phase;
       const dragon = me.dragonUntil > world.time;
@@ -67,7 +67,7 @@ export function createHud(world: World, me: Unit, onCast: (key: Key) => void) {
         const left = me.cooldowns[k] - world.time, wait = slots[k].querySelector<HTMLElement>(".wait")!;
         wait.hidden = left <= 0 || again;
         if (dragon && k === "r") { wait.style.setProperty("--done", `${((me.dragonUntil - world.time) / 12) * 100}%`); wait.textContent = String(Math.ceil(me.dragonUntil - world.time)); }
-        else if (left > 0) { wait.style.setProperty("--done", `${100 - (left / c.abilities[k].cooldown(me.level)) * 100}%`); wait.textContent = left < 1 ? left.toFixed(1) : String(Math.ceil(left)); }
+        else if (left > 0) { wait.style.setProperty("--done", `${100 - (left / cooldownOf(me, k)) * 100}%`); wait.textContent = left < 1 ? left.toFixed(1) : String(Math.ceil(left)); }
         slots[k].classList.toggle("locked", !unlocked(me, k) || me.dead || (dragon && k !== "r"));
         slots[k].classList.toggle("dry", me.mana < costOf(me, k));
         slots[k].classList.toggle("aim", aiming === k);

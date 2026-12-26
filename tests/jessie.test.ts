@@ -125,6 +125,7 @@ describe("Beast Ascension", () => {
   function dragon(gap = 6) {
     const f = duel(gap);
     levelTo(f.world, f.me, 3);
+    f.me.ap = 0;
     f.me.mana = f.me.maxMana;
     expect(cast(f.world, f.me, "r", f.me.pos)).toBe(true);
     run(f.world, 0.9);

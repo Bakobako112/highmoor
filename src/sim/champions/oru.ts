@@ -19,8 +19,7 @@ export const oru: Champion = {
     "It has walked the moor ever since, listening for the next fog. It will not be late again.",
   ],
   stats: { maxHp: 880, damage: 82, range: 2.6, attackEvery: 1.45, speed: 6.2, armor: 35, magicResist: 32, hpRegen: 5.2, radius: 1.15, ranged: false },
-  growth: { maxHp: 112, damage: 4, armor: 4.5, magicResist: 2, hpRegen: 1.2 },
-  perGold: { maxHp: 38, damage: 1, ap: 10 },
+  growth: { maxHp: 150, damage: 6, armor: 4.5, magicResist: 2, hpRegen: 1.2, ap: 14 },
   passive: { name: "Cracked Bell", text: "Every fourth hit rings the bell, hurting and slowing enemies close to Oru." },
   abilities: {
     q: {

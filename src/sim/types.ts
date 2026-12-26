@@ -32,7 +32,7 @@ export type Blessing = {
 
 export type Phase = "solar" | "lunar";
 
-export type Growth = Partial<Record<"maxHp" | "damage" | "armor" | "magicResist" | "maxMana" | "hpRegen" | "manaRegen" | "attackSpeed" | "ap", number>>;
+export type Growth = Partial<Record<"maxHp" | "damage" | "armor" | "magicResist" | "maxMana" | "hpRegen" | "manaRegen" | "attackSpeed" | "ap" | "speed" | "quick", number>>;
 
 export type Unit = {
   id: number;
@@ -61,10 +61,23 @@ export type Unit = {
   // both per 2 seconds
   hpRegen: number;
   manaRegen: number;
+  // 0.2 = spells come back 20% faster
+  quick: number;
+  usesMana: boolean;
   gold: number;
+  // all the gold of this match, spent or not
+  earned: number;
+  // fresh = bought just now, can go back for the full price
+  items: { id: string; fresh: boolean }[];
+  // when an item works again
+  itemReady: Record<string, number>;
+  foxfire: Burn | null;
+  // healing is weaker until then
+  nettleUntil: number;
+  crown: number;
+  strikes: number;
+  hurtAt: number;
   growth: Growth;
-  // what every 100 gold turns into
-  perGold: Growth;
   order: Order;
   nextAttack: number;
   // attack already started, lands at this time
@@ -205,6 +218,10 @@ export type GameEvent =
   | { type: "marked"; unit: number }
   | { type: "revived"; unit: number }
   | { type: "interrupted"; unit: number; key: Key }
+  | { type: "bought" | "sold"; unit: number; item: string }
+  | { type: "blocked"; unit: number }
+  | { type: "braced"; unit: number }
+  | { type: "peck"; target: number }
   | { type: "wave" }
   | { type: "over"; winner: Team };
 

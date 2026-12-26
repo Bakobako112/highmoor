@@ -58,6 +58,8 @@ export const sound = {
   stone: () => { noiseHit(260, 1, 0.5); noiseHit(1400, 0.25, 0.25); },
   fire: () => { noiseHit(900, 0.55, 0.45, "lowpass", 0.2); noiseHit(3200, 0.15, 0.3, "bandpass", 0.5); },
   whoosh: () => noiseHit(700, 0.3, 0.3, "bandpass", 3),
+  coin: () => { bell(1760, 0.1, 0.5); setTimeout(() => bell(2349, 0.09, 0.6), 55); setTimeout(() => bell(2093, 0.06, 0.5), 120); },
+  mirror: () => { bell(1319, 0.16, 1.2); bell(1976, 0.08, 0.9); noiseHit(5200, 0.12, 0.25, "bandpass", 0.6); },
   toll: () => bell(196, 0.5, 2),
   chime: () => bell(392, 0.28, 1.4),
   great: () => { bell(98, 0.9, 5); bell(147, 0.4, 4); },

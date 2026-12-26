@@ -7,7 +7,7 @@ const ALL = CHAMPIONS.map((c) => c.id);
 const FOURS = ALL.flatMap((a, i) => ALL.slice(i + 1).flatMap((b, j) => ALL.slice(i + j + 2).flatMap((c, k) => ALL.slice(i + j + k + 3).map((d) => [a, b, c, d]))));
 const MATCHES = FOURS.flatMap(([a, b, c, d]) => [[[a, b], [c, d]], [[a, c], [b, d]], [[a, d], [b, c]]].flatMap(([x, y]) => [[x, y], [y, x]]));
 const each = Number(process.argv[2] ?? 8);
-// try numbers without editing files: npx vite-node tests/balance.ts 8 '{"maren":{"perGold":{"damage":3}}}'
+// try numbers without editing files: npx vite-node tests/balance.ts 8 '{"maren":{"growth":{"damage":3}}}'
 for (const [id, change] of Object.entries(JSON.parse(process.argv[3] ?? "{}") as Record<string, Record<string, object>>)) for (const [key, v] of Object.entries(change)) Object.assign((champion(id) as unknown as Record<string, object>)[key], v);
 const solo: Record<string, [number, number]> = {};
 const wins: Record<string, [number, number]> = {}, sums: Record<string, number[]> = {};

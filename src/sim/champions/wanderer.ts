@@ -42,9 +42,8 @@ export const wanderer: Champion = {
     "She never forgot how to mend things. A sparrow with a broken wing, a dead garden, a soldier who had already said goodbye. She holds them for a while, and they get up again.",
     "It costs her a memory each time. She doesn't mind. She says there is always a new one growing.",
   ],
-  stats: { maxHp: 750, damage: 72, range: far(550), attackEvery: 1.2, speed: 6.1, armor: 37, magicResist: 30, hpRegen: 6, maxMana: 480, manaRegen: 20, radius: 0.65, ranged: true },
-  growth: { maxHp: 98, maxMana: 50, hpRegen: 0.55, manaRegen: 1.1, damage: 6, attackSpeed: 0.02, armor: 4.5, magicResist: 1.3 },
-  perGold: { ap: 13, maxHp: 29, damage: 6.2 },
+  stats: { maxHp: 760, damage: 76, range: far(550), attackEvery: 1.2, speed: 6.1, armor: 37, magicResist: 30, hpRegen: 6, maxMana: 480, manaRegen: 20, radius: 0.65, ranged: true },
+  growth: { maxHp: 140, maxMana: 50, hpRegen: 0.55, manaRegen: 1.1, damage: 23, attackSpeed: 0.02, armor: 4.5, magicResist: 1.3, ap: 42 },
   passive: { name: "A Life Forgotten", text: "Each spell that heals a friend gives them a Life Fragment. With 3, the next deadly hit does nothing and they get some health back instead. Once every 90 seconds for each friend." },
   abilities: {
     q: {

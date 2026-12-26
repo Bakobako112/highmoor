@@ -1,6 +1,7 @@
 import { champion } from "./champions";
 import { canSee, DIM_SIGHT } from "./combat";
 import { dist, HEARTH, laneZ } from "./map";
+import { buyNext, canShop, costFor, nextFor } from "./shop";
 import type { Team, Unit, Vec, World } from "./types";
 import { attack, canCast, cast, fireOf, heroesOf, moveTo, speedOf } from "./world";
 
@@ -13,7 +14,7 @@ const SKILL = {
 export function createAi(team: Team, skill: Skill, slot = 0) {
   const s = SKILL[skill];
   let next = 0;
-  let resting = false;
+  let resting = false, shopping = false;
   const might = (list: Unit[]) => list.reduce((sum, u) => sum + (u.hp / u.maxHp) * (1 + u.level * 0.12), 0);
 
   return function think(world: World) {
@@ -21,6 +22,7 @@ export function createAi(team: Team, skill: Skill, slot = 0) {
     next = world.time + s.think * (0.8 + world.rng() * 0.4);
     const ours = heroesOf(world, team), theirs = heroesOf(world, team === 0 ? 1 : 0).filter((u) => !u.dead && canSee(world, ours[slot], u));
     const me = ours[slot];
+    if (canShop(world, me)) { while (buyNext(world, me)); shopping = false; }
     if (me.dead || me.casting || me.dash) return;
     // the closest one, or a weaker one a bit further away
     const foe = theirs.sort((a, b) => dist(me.pos, a.pos) + (a.hp / a.maxHp) * 4 - dist(me.pos, b.pos) - (b.hp / b.maxHp) * 4)[0] as Unit | undefined;
@@ -45,7 +47,10 @@ export function createAi(team: Team, skill: Skill, slot = 0) {
     if (help && world.rng() < s.castChance && canCast(world, me, help.key)) { cast(world, me, help.key, help.aim); return; }
     if (me.hp < me.maxHp * 0.27) resting = true;
     if (me.hp > me.maxHp * 0.9 && me.mana >= me.maxMana * 0.8) resting = false;
-    if (resting) {
+    // enough gold for something good, and nobody around to fight
+    const want = nextFor(me);
+    if (want && !shopping && d > 14 && me.gold >= costFor(me, want).cost) shopping = true;
+    if (resting || shopping) {
       if (foe && d < 7) tryCast(world, me, foe);
       return moveTo(world, me, HEARTH[team]);
     }

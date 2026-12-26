@@ -7,6 +7,7 @@ import { clampTo, dist } from "./sim/map";
 import type { GameEvent, Key, Unit, Vec } from "./sim/types";
 import { withFriend } from "./sim/champions/alina";
 import { attack, attackTime, canCast, cast, createWorld, fireOf, heroesOf, moveTo, step, stop } from "./sim/world";
+import { createShop } from "./ui/shop";
 import { createHud } from "./ui/hud";
 import { SHAPES } from "./view/effects";
 import { ease, halo, light, mat, TEAM_COLOR, type Rig } from "./view/kit";
@@ -18,7 +19,7 @@ import { RIGS, type Stage } from "./view/stage";
 
 const TICK = 1 / 60;
 const ORBIT = new THREE.TorusGeometry(1.35, 0.025, 6, 40, 1.5).rotateX(Math.PI / 2);
-type Look = { unit: Unit; rig: Rig; from: Vec; to: Vec; facing: number; moving: number; swingAt: number; castAt: number; castKey: Key | null; castFor: number; diedAt: number; ring?: THREE.Mesh; bubble?: THREE.Mesh; stars?: THREE.Group; shadow?: Rig; mode?: "solar" | "lunar" | "both"; solid?: number; pack?: Beast[]; dragon?: Beast & { fire: THREE.Group; flames: THREE.Object3D[]; from: number; until: number; last: Vec }; breath?: THREE.Group & { until?: number }; crystals?: THREE.Group; calling?: THREE.Group; soul?: THREE.Group };
+type Look = { unit: Unit; rig: Rig; from: Vec; to: Vec; facing: number; moving: number; swingAt: number; castAt: number; castKey: Key | null; castFor: number; diedAt: number; ring?: THREE.Mesh; bubble?: THREE.Mesh; stars?: THREE.Group; shadow?: Rig; mode?: "solar" | "lunar" | "both"; solid?: number; pack?: Beast[]; dragon?: Beast & { fire: THREE.Group; flames: THREE.Object3D[]; from: number; until: number; last: Vec }; breath?: THREE.Group & { until?: number }; crystals?: THREE.Group; calling?: THREE.Group; foxfire?: THREE.Group; soul?: THREE.Group };
 export type Match = ReturnType<typeof createMatch>;
 
 export function createMatch(stage: Stage, ours: string[], theirs: string[], skill: Skill, onOver: (won: boolean, stats: [string, string | number][]) => void) {
@@ -43,8 +44,8 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
   const pointer = { x: innerWidth / 2, y: innerHeight / 2 }, focus = new THREE.Vector3(me.pos.x, 0, me.pos.z), cursor: Vec = { x: 0, z: 0 };
 
   const hud = createHud(world, me, (key) => quickCast(key));
-  const touch = matchMedia("(pointer: coarse)").matches;
-  hud.hint(touch ? "Tap the ground to move. Tap an enemy to attack. Tap an ability to use it." : "Right-click to move and attack. Hold Q, W, E or R to aim, let go to cast.");
+  const touch = matchMedia("(pointer: coarse)").matches, shop = createShop(world, me, (text, seconds) => hud.say(text, seconds));
+  hud.hint(touch ? "Tap the ground to move. Tap an enemy to attack. Tap an ability to use it. Tap your gold to shop." : "Right-click to move and attack. Hold Q, W, E or R to aim, let go to cast. Press P to spend your gold.");
   hud.say(`With ${champion(ours[1]).name}, against ${theirs.map((id) => champion(id).name).join(" and ")}`, 3.8);
 
   // Jessie's spirits. they are kept after use, the next one is ready at once
@@ -109,7 +110,7 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
     if (look.stars) scene.remove(look.stars);
     if (look.shadow) scene.remove(look.shadow.root);
     for (const b of look.pack ?? []) scene.remove(b.root);
-    for (const g of [look.breath, look.crystals, look.calling, look.soul]) if (g) scene.remove(g);
+    for (const g of [look.breath, look.crystals, look.calling, look.soul, look.foxfire]) if (g) scene.remove(g);
     if (look.dragon) scene.remove(look.dragon.root, look.dragon.fire);
     look.rig.root.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); if (o instanceof THREE.Sprite) o.material.dispose(); });
     looks.delete(id);
@@ -293,8 +294,12 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
         hud.say(capital(little ? `${by} sent ${nameOf(l.unit)} home` : `${by} put ${nameOf(l.unit)} down`));
       }
     }
+    if ((e.type === "bought" || e.type === "sold") && unit === me) sound.coin();
+    if (e.type === "blocked" && unit) { const p = at(unit); effects.ripple(p, 2.6, "#9cc4ff"); effects.sparks(unit.pos, 1.4, "#cfe2ff", 26, 5, 0.5, 0.2); numbers.push({ at: p.setY(2.2), text: "Blocked", age: 0, big: true, mine: false }); if (close) sound.mirror(); }
+    if (e.type === "braced" && unit) { effects.burst(unit.pos, 2.4, "#8ff0d0"); if (close) sound.stone(); }
+    if (e.type === "peck") { const l = looks.get(e.target); if (l) effects.sparks(l.unit.pos, l.rig.height * 0.55, "#ffd98a", 14, 5, 0.35, 0.16); }
     if (e.type === "wave" && world.wave === 1) hud.say("The lanterns are walking", 2.6);
-    if (e.type === "over") { finished = 0.001; shake = 1; if (e.winner === 0) sound.win(); else sound.lose(); }
+    if (e.type === "over") { finished = 0.001; shop.end(); shake = 1; if (e.winner === 0) sound.win(); else sound.lose(); }
   }
 
   // input
@@ -352,6 +357,7 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
     const key = keyOf(e);
     if (key && canCast(world, me, key)) aiming = key;
     if (e.code === "Escape") aiming = null;
+    if (e.code === "KeyP") shop.toggle();
     if (e.code === "KeyS") stop(me);
     if (e.code === "KeyA") { const t = nearest(14); if (t) attack(world, me, t); }
   }, on);
@@ -541,6 +547,9 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
       const full = unit.fragments.count >= 3 && unit.fragments.ready <= now && !unit.dead;
       if (full && !l.crystals) { l.crystals = new THREE.Group(); for (let i = 0; i < 3; i++) { const m = new THREE.Mesh(SHAPES.star, CRYSTAL), a = (i / 3) * Math.PI * 2; m.scale.set(0.09, 0.26, 0.09); m.position.set(Math.cos(a) * 1.05, 0, Math.sin(a) * 1.05); l.crystals.add(m); } scene.add(l.crystals); }
       if (l.crystals) { l.crystals.visible = full; l.crystals.position.set(p.x, l.rig.height * 0.62, p.z); l.crystals.rotation.y = -now * 1.3; }
+      const lit = unit.foxfire !== null && !unit.dead;
+      if (lit && !l.foxfire) { l.foxfire = new THREE.Group(); for (let i = 0; i < 3; i++) { const f = flame(i === 1 ? "#8fffe0" : "#2fc7ae", 0.7, 1.15), a = (i / 3) * Math.PI * 2; f.position.set(Math.cos(a), 0, Math.sin(a)); f.scale.multiplyScalar(1 + unit.radius * 0.3); l.foxfire.add(f); } scene.add(l.foxfire); }
+      if (l.foxfire) { l.foxfire.visible = lit && canSee(world, me, unit); l.foxfire.position.set(p.x, 0.25, p.z); for (const [i, f] of l.foxfire.children.entries()) { const a = (i / 3) * Math.PI * 2 + 0.5; f.position.set(Math.cos(a) * unit.radius * 0.95, 0, Math.sin(a) * unit.radius * 0.95); } }
       if (l.soul?.visible) { l.soul.children[0].scale.setScalar(2.4 + Math.sin(now * 5) * 0.4); l.soul.children[2].scale.setScalar(0.9 + ((now * 0.8) % 1) * 0.8); if (!unit.dead) l.soul.visible = false; }
       if (unit.champion !== "wanderer") continue;
       const casting = unit.casting?.key === "r" ? unit.casting : null, r = champion("wanderer").abilities.r;
@@ -722,6 +731,7 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
     paused: false,
     world, me, foe, friend,
     get aiming() { return aiming; },
+    shop,
     frame(dt: number) {
       if (!match.paused) {
         spare += dt;
@@ -740,7 +750,7 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
           finished += dt;
           if (finished > 2.6 && !match.over) {
             match.over = true;
-            onOver(world.winner === 0, [["Minutes", (world.time / 60).toFixed(1)], ["Champions put down", me.kills], ["Helped with", me.assists], ["Times you fell", me.deaths], ["Lanterns put out", me.lanterns], ["Gold", Math.floor(me.gold)]]);
+            onOver(world.winner === 0, [["Minutes", (world.time / 60).toFixed(1)], ["Champions put down", me.kills], ["Helped with", me.assists], ["Times you fell", me.deaths], ["Lanterns put out", me.lanterns], ["Gold earned", Math.floor(me.earned)]]);
           }
         }
       }
@@ -767,10 +777,12 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
       drawOverlay(live);
       document.getElementById("dim")!.classList.toggle("on", me.dimUntil > world.time && !me.dead);
       hud.update(aiming);
+      if (!finished) shop.update();
     },
     over: false,
     end() {
       off.abort();
+      shop.end();
       for (const id of [...looks.keys()]) drop(id);
       for (const b of out.values()) scene.remove(b.beast.root);
       for (const w of swarms) scene.remove(w.bats, w.floor);
