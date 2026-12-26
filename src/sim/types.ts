@@ -100,7 +100,7 @@ export type Unit = {
   biteReady: number;
   guard: { speed: number; until: number } | null;
   dragonUntil: number;
-  // the Little Wanderer: three fragments stop one death, a garden makes healing stronger
+  // Lucia: three fragments stop one death, a garden makes healing stronger
   fragments: { count: number; restore: number; ready: number };
   garden: { power: number; until: number };
   diedAt: number;

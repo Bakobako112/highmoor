@@ -31,14 +31,14 @@ function mend(world: World, unit: Unit, friend: Unit, amount: number, cast: Cast
 
 export const wanderer: Champion = {
   id: "wanderer",
-  name: "Little Wanderer",
-  title: "Life-Magic Enchanter",
+  name: "Lucia",
+  title: "The Little Wanderer",
   kind: "human",
   role: "Support",
   splash: "art/wanderer/splash.webp",
   splashShift: true,
   lore: [
-    "Nobody on the moor knows where she came from, and neither does she. She lost her name somewhere on the road, so people call her the Little Wanderer.",
+    "Lucia remembers her name and nothing else. Nobody on the moor knows where she came from, and neither does she, so people call her the Little Wanderer.",
     "She never forgot how to mend things. A sparrow with a broken wing, a dead garden, a soldier who had already said goodbye. She holds them for a while, and they get up again.",
     "It costs her a memory each time. She doesn't mind. She says there is always a new one growing.",
   ],

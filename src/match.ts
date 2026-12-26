@@ -210,7 +210,7 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
         if (e.mode !== "solar") { effects.smoke(unit.pos, 1.8); sound.shadow(); }
       }
       if (id === "wanderer-q") sound.miracle();
-      if (id === "wanderer-r") { sound.growing(); if (unit.team === 0) hud.say("The Little Wanderer is calling the tree", 2); }
+      if (id === "wanderer-r") { sound.growing(); if (unit.team === 0) hud.say("Lucia is calling the tree", 2); }
       if (id === "jessie-q") { sound.howl(); sound.slash(); }
       if (id === "jessie-w") { sound.blessing(); effects.burst(unit.pos, 2.4, "#a98cff"); }
       if (id === "jessie-r") sound.howl();
