@@ -6,6 +6,7 @@ import { marten } from "./marten";
 import { mimi } from "./mimi";
 import { jessie } from "./jessie";
 import { oru } from "./oru";
+import { tayra } from "./tayra";
 import { tiffany } from "./tiffany";
 import { wanderer } from "./wanderer";
 import { zella } from "./zella";
@@ -53,7 +54,7 @@ export type Champion = {
   care?: (world: World, unit: Unit) => { key: Key; aim: Vec } | null;
 };
 
-export const CHAMPIONS: Champion[] = [marten, tiffany, laura, mimi, wanderer, jessie, zella, alina, maren, oru];
+export const CHAMPIONS: Champion[] = [tayra, marten, tiffany, laura, mimi, wanderer, jessie, zella, alina, maren, oru];
 export const champion = (id: string) => CHAMPIONS.find((c) => c.id === id)!;
 
 export { bonusDamage } from "./bonus";

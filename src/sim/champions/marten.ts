@@ -191,7 +191,7 @@ export const marten: Champion = {
     "He keeps one old rule: never two at once. So he sits on a stone, high up in the dark, and waits for somebody to say they'll only be a minute.",
   ],
   stats: { maxHp: 750, damage: 71, range: 2.2, attackEvery: 1.25, speed: 6.7, armor: 38, magicResist: 36, hpRegen: 8, radius: 0.75, ranged: false },
-  growth: { maxHp: 150, damage: 16, attackSpeed: 0.04, armor: 5, magicResist: 2.2, hpRegen: 0.8 },
+  growth: { maxHp: 176, damage: 16, attackSpeed: 0.04, armor: 5, magicResist: 2.2, hpRegen: 0.8 },
   passive: { name: "Hunter's Instinct", text: "Marks champions he hurts while they are alone. He runs and hits faster against them, and every hit adds a Hunt. The third one makes him pounce. A kill gives half of his cooldowns back." },
   abilities: {
     q: {

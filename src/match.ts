@@ -16,6 +16,7 @@ import { ease, halo, light, mat, TEAM_COLOR, type Rig } from "./view/kit";
 import { buildLantern, buildWatchfire } from "./view/models/others";
 import { buildPaw, dreamTime, printSprite, RAINBOW, rainbow, rainbowSkin } from "./view/dream";
 import { type Act, buildCompact, buildFalling, buildGuard, buildHeel, buildStorm, buildVenue, DRESS, heelTrail } from "./view/couture";
+import { buildAwakening, buildCarapace, buildEruption, buildMaw, buildRift } from "./view/voidform";
 import { AMBER, buildClaws, buildMark, buildMoonrise, buildSmoke, MOONLIT } from "./view/hunt";
 import { buildField, buildLance, buildShackle, buildSpring, buildZero, motionTime } from "./view/motion";
 import { buildOrb, buildTree, butterfly, lily, LEAF, shell } from "./view/life";
@@ -25,7 +26,7 @@ import { RIGS, type Stage } from "./view/stage";
 
 const TICK = 1 / 60;
 const ORBIT = new THREE.TorusGeometry(1.35, 0.025, 6, 40, 1.5).rotateX(Math.PI / 2);
-type Look = { unit: Unit; rig: Rig; from: Vec; to: Vec; facing: number; moving: number; swingAt: number; castAt: number; castKey: Key | null; castFor: number; diedAt: number; ring?: THREE.Mesh; bubble?: THREE.Mesh; stars?: THREE.Group; shadow?: Rig; lag?: number; mode?: "solar" | "lunar" | "both"; solid?: number; pack?: Beast[]; dragon?: Beast & { fire: THREE.Group; flames: THREE.Object3D[]; from: number; until: number; last: Vec }; breath?: THREE.Group & { until?: number }; crystals?: THREE.Group; calling?: THREE.Group; foxfire?: THREE.Group; ruff?: THREE.Group; shackle?: THREE.Group; guard?: ReturnType<typeof buildGuard>; prey?: ReturnType<typeof buildMark>; hop?: { from: number; seconds: number; up: number; down: number }; perch?: number; high?: number; threads?: THREE.Mesh[]; aura?: THREE.Mesh[]; field?: ReturnType<typeof buildField> & { from: number; until: number }; spring?: ReturnType<typeof buildSpring> & { from: number; until: number }; dream?: THREE.Group & { until?: number; from?: number; radius?: number }; soul?: THREE.Group };
+type Look = { unit: Unit; rig: Rig; from: Vec; to: Vec; facing: number; moving: number; swingAt: number; castAt: number; castKey: Key | null; castFor: number; diedAt: number; ring?: THREE.Mesh; bubble?: THREE.Mesh; stars?: THREE.Group; shadow?: Rig; lag?: number; mode?: "solar" | "lunar" | "both"; solid?: number; pack?: Beast[]; dragon?: Beast & { fire: THREE.Group; flames: THREE.Object3D[]; from: number; until: number; last: Vec }; breath?: THREE.Group & { until?: number }; crystals?: THREE.Group; calling?: THREE.Group; foxfire?: THREE.Group; ruff?: THREE.Group; shackle?: THREE.Group; guard?: ReturnType<typeof buildGuard>; shell?: ReturnType<typeof buildCarapace> & { from: number }; prey?: ReturnType<typeof buildMark>; hop?: { from: number; seconds: number; up: number; down: number }; perch?: number; high?: number; threads?: THREE.Mesh[]; aura?: THREE.Mesh[]; field?: ReturnType<typeof buildField> & { from: number; until: number }; spring?: ReturnType<typeof buildSpring> & { from: number; until: number }; dream?: THREE.Group & { until?: number; from?: number; radius?: number }; soul?: THREE.Group };
 export type Match = ReturnType<typeof createMatch>;
 
 export function createMatch(stage: Stage, ours: string[], theirs: string[], skill: Skill, onOver: (won: boolean, world: World, me: Unit) => void) {
@@ -118,7 +119,7 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
     if (look.stars) scene.remove(look.stars);
     if (look.shadow) scene.remove(look.shadow.root);
     for (const b of look.pack ?? []) scene.remove(b.root);
-    for (const g of [look.breath, look.crystals, look.calling, look.soul, look.foxfire, look.ruff, look.dream, look.shackle, look.field?.root, look.spring?.root, look.guard?.root, look.prey?.root, ...(look.threads ?? []), ...(look.aura ?? [])]) if (g) scene.remove(g);
+    for (const g of [look.breath, look.crystals, look.calling, look.soul, look.foxfire, look.ruff, look.dream, look.shackle, look.field?.root, look.spring?.root, look.guard?.root, look.shell?.root, look.prey?.root, ...(look.threads ?? []), ...(look.aura ?? [])]) if (g) scene.remove(g);
     if (look.dragon) scene.remove(look.dragon.root, look.dragon.fire);
     look.rig.root.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); if (o instanceof THREE.Sprite) o.material.dispose(); });
     looks.delete(id);
@@ -137,6 +138,9 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
     if (look === "toll") {
       for (let i = 0; i < 4; i++) { const arc = new THREE.Mesh(SHAPES.arc, light("#ffd890", 0.9 - i * 0.2)); arc.scale.set(1, 1.05 - i * 0.12, 1.25 - i * 0.16); arc.position.set(-i * 0.5, 0.1, 0); g.add(arc); }
       const h = halo("#ffd890", 2.6, 0.5); h.position.y = 0.9; g.add(h);
+    } else if (look === "horns") {
+      for (const z of [-1, 1]) { const c = new THREE.Mesh(SHAPES.crescent, light("#c86bff", 0.95)); c.scale.set(1, 1, 0.9); c.rotation.y = z * 0.7; c.position.z = z * 0.45; g.add(c); }
+      g.add(halo("#d58aff", 3, 0.6));
     } else if (look === "claws") {
       for (const z of [-0.5, -0.17, 0.17, 0.5]) { const c = new THREE.Mesh(SHAPES.crescent, light(MOONLIT, 0.9)); c.scale.set(0.55, 1, 0.8); c.position.set(-Math.abs(z) * 0.5, 0, z); g.add(c); }
       g.add(halo(MOONLIT, 2, 0.5));
@@ -201,7 +205,7 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
   function show(e: GameEvent) {
     const unit = "unit" in e ? world.units.find((u) => u.id === e.unit) ?? looks.get(e.unit)?.unit : undefined;
     const close = unit ? dist(unit.pos, me.pos) < 24 : true;
-    if (e.type === "swing" && unit) { const l = looks.get(unit.id); if (l) l.swingAt = world.time; if (unit.champion === "maren" && close) sound.shot(); if (unit.champion === "alina" && close) sound.twinkle(); if ((unit.phase || unit.champion === "jessie") && close) sound.shot(); if (unit.champion === "wanderer" && close) sound.twinkle(); if (unit.champion === "mimi" && close) sound.pop(); if (unit.champion === "laura" && close) sound.twinkle(); if (unit.champion === "marten" && close) sound.rake(false); }
+    if (e.type === "swing" && unit) { const l = looks.get(unit.id); if (l) l.swingAt = world.time; if (unit.champion === "maren" && close) sound.shot(); if (unit.champion === "alina" && close) sound.twinkle(); if ((unit.phase || unit.champion === "jessie") && close) sound.shot(); if (unit.champion === "wanderer" && close) sound.twinkle(); if (unit.champion === "mimi" && close) sound.pop(); if (unit.champion === "laura" && close) sound.twinkle(); if (unit.champion === "marten" && close) sound.rake(false); if (unit.champion === "tayra" && close) sound.whoosh(); }
     if (e.type === "damage") {
       const target = looks.get(e.target);
       if (!target) return;
@@ -347,6 +351,14 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
         if (mine) hud.say(capital(little ? `${by} sent ${nameOf(l.unit)} home` : l.unit.champion === "mimi" ? `${by} put ${nameOf(l.unit)} to sleep` : `${by} put ${nameOf(l.unit)} down`));
       }
     }
+    if (e.type === "gore" && unit) { const l = looks.get(e.target); if (l) { const a = Math.atan2(l.unit.pos.z - unit.pos.z, l.unit.pos.x - unit.pos.x); for (const t of [1.1, -1.1]) clawAt(l.unit.pos, a, t, 1.5, "#d58aff"); effects.sparks(l.unit.pos, l.rig.height * 0.5, "#f0c8ff", 34, 9, 0.6, 0.26); effects.burst(l.unit.pos, 2.4, "#b04dff"); } if (close) sound.gore(); shake = Math.max(shake, 0.3); }
+    if (e.type === "chomp") { const l = looks.get(e.target); if (l) { const a = open(buildMaw(0.75 + l.unit.radius * 0.5), 0.42); a.follow = l; a.high = l.rig.height * 0.5; effects.sparks(l.unit.pos, l.rig.height * 0.5, "#c86bff", 16, 5, 0.5, 0.22); if (dist(l.unit.pos, me.pos) < 24) sound.chomp(); if (unit === me && l.unit.kind === "champion") effects.sparks(me.pos, 1.8, "#ff9af8", 14, 3, 0.8, 0.22); } }
+    if (e.type === "carapace" && unit) { const l = looks.get(unit.id); if (l) { if (l.shell) scene.remove(l.shell.root); l.shell = Object.assign(buildCarapace(), { from: world.time }); scene.add(l.shell.root); } if (close) sound.shell(); }
+    if (e.type === "erupt" && unit) { open(buildEruption(e.radius), 0.95, e.pos); effects.burst(e.pos, e.radius, "#b04dff"); effects.ripple(new THREE.Vector3(e.pos.x, 0, e.pos.z), e.radius, "#f0b8ff"); effects.sparks(e.pos, 1.2, "#e2a8ff", 50, 11, 0.7, 0.28); if (close) sound.erupt(); shake = Math.max(shake, 0.5); }
+    if (e.type === "charge" && unit) { const l = looks.get(unit.id); if (l) { l.hop = undefined; } riding = { by: unit, last: { ...unit.pos } }; if (close) sound.hooves(); shake = Math.max(shake, 0.25); }
+    if ((e.type === "ram" || e.type === "crash") && unit) { const l = looks.get(e.target); if (l) { effects.sparks(l.unit.pos, 1.2, e.type === "ram" ? "#e2a8ff" : "#d8d0c4", e.type === "ram" ? 40 : 60, 10, 0.7, 0.28); effects.burst(l.unit.pos, e.type === "ram" ? 2.6 : 3.8, e.type === "ram" ? "#b04dff" : "#d9c2ff"); if (e.type === "crash") { effects.slam(l.unit.pos, 3); numbers.push({ at: l.rig.root.position.clone().setY(l.rig.height + 0.6), text: "Crushed", age: 0, big: true, mine: l.unit === me }); } } if (close) { if (e.type === "ram") sound.gore(); else sound.crash(); } shake = Math.max(shake, e.type === "ram" ? 0.45 : 0.8); }
+    if (e.type === "extinction" && unit) { open(buildAwakening(), 1.8, unit.pos); const p = at(unit); effects.pillar(p, "#8f2fff", "#ffd8ff", 2.6); effects.ripple(p, 7, "#c86bff"); effects.ripple(p, 4, "#ff9af8"); effects.sparks(unit.pos, 0.6, "#d58aff", 70, 12, 1, 0.32); if (close || unit === me) sound.extinction(); hud.say(unit === me ? "The void is awake" : `${capital(nameOf(unit))} lets the void out`, 1.8); shake = Math.max(shake, 0.9); }
+    if (e.type === "calm" && unit) { effects.sparks(unit.pos, 1.4, "#c86bff", 26, 4, 0.8, 0.24); }
     if (e.type === "rake" && unit) { const a = Math.atan2(e.way.z, e.way.x), p = { x: unit.pos.x + e.way.x * 1.9, z: unit.pos.z + e.way.z * 1.9 }; clawAt(p, a, e.second ? -0.7 : 0.7, e.second ? 1.7 : 1.4); if (close) sound.rake(e.second); }
     if ((e.type === "pounce" || e.type === "slam" || e.type === "lunge") && unit) {
       const l = looks.get(e.target);
@@ -658,6 +670,23 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
     const dim = document.getElementById("dim")!, hunt = m && hunting(world, m);
     dim.classList.toggle("prey", hunt?.prey === me.id); dim.classList.toggle("hunt", !!hunt && m === me);
   }
+  // Tayra: the ground breaks where she ran, and her shell hangs around her
+  let riding: { by: Unit; last: Vec } | null = null;
+  function drawVoid() {
+    const now = world.time;
+    if (riding) {
+      const { by, last } = riding, d = dist(by.pos, last);
+      if (d > 1.5) { open(buildRift(d + 0.3, Math.atan2(by.pos.z - last.z, by.pos.x - last.x)), 1.5, last); effects.sparks(last, 0.3, "#b8a890", 10, 4, 0.6, 0.24); riding.last = { ...by.pos }; }
+      if (!by.charge) riding = null;
+    }
+    for (const l of looks.values()) {
+      const { unit, shell } = l;
+      if (!shell) continue;
+      const left = unit.carapace ? unit.carapace.until - now : 0, k = left > 0 && !unit.dead ? Math.min(1, (now - shell.from) * 5) : 0, p = l.rig.root.position;
+      shell.root.visible = k > 0;
+      if (k > 0) { shell.move(now, k, left); shell.root.position.set(p.x, 1.5, p.z); shell.root.scale.setScalar(2.55 * (unit.radius / 1.1)); }
+    }
+  }
   function drawCouture() {
     const now = world.time;
     for (let i = acts.length - 1; i >= 0; i--) {
@@ -898,7 +927,7 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
       rig.root.rotation.y = unit.kind === "watchfire" ? 0 : -l.facing;
       l.moving = ease(l.moving, unit.moving ? 1 : 0, 12, dt);
       const swing = (now - l.swingAt) / (attackTime(world, unit) * 0.55), t = (now - l.castAt) / l.castFor;
-      rig.update(dt, { time: now + id, moving: l.moving, swing: swing < 1 ? swing : -1, cast: l.castKey && t < 1 ? { key: l.castKey, t, mode: l.mode } : null, phase: unit.phase ? (unit.dualUntil > now ? "both" : unit.phase) : undefined, shield: unit.shield > 0, stunned: unit.stunUntil > now, dashing: unit.dash !== null && unit.champion === "maren", dead, hp: unit.hp / unit.maxHp, wild: unit.overdrive.until > now, dream: unit.dreamUntil > now, stalk: unit.champion === "marten" && (unit.hiddenUntil > now || unit.stalk > now), cling: unit.cling !== null, flurry: unit.awayUntil > now });
+      rig.update(dt, { time: now + id, moving: l.moving, swing: swing < 1 ? swing : -1, cast: l.castKey && t < 1 ? { key: l.castKey, t, mode: l.mode } : null, phase: unit.phase ? (unit.dualUntil > now ? "both" : unit.phase) : undefined, shield: unit.shield > 0, stunned: unit.stunUntil > now, dashing: unit.dash !== null && unit.champion === "maren", dead, hp: unit.hp / unit.maxHp, wild: unit.overdrive.until > now, dream: unit.dreamUntil > now, stalk: unit.champion === "marten" && (unit.hiddenUntil > now || unit.stalk > now), cling: unit.cling !== null, flurry: unit.awayUntil > now, charge: unit.charge !== null, horns: unit.horns > now, titan: unit.titan !== null && unit.titan.until > now });
       const dragon = unit.dragonUntil > now;
       const seen = canSee(world, me, unit), hidden = unit.hiddenUntil > now, lost = unit.team === 1 && !seen && !hidden && !unit.dead;
       rig.root.visible = (dead < 1 || unit.kind === "watchfire") && !dragon && !(lost && unit.kind === "champion");
@@ -1018,6 +1047,7 @@ export function createMatch(stage: Stage, ours: string[], theirs: string[], skil
       drawMotion();
       drawCouture();
       drawHunt();
+      drawVoid();
       if ((taught && world.time > 9) || world.time > 32) hud.hint("");
 
       const watch = finished ? fireOf(world, world.winner === 0 ? 1 : 0).pos : me.pos;

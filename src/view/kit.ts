@@ -117,6 +117,10 @@ export type Pose = {
   stalk?: boolean;
   cling?: boolean;
   flurry?: boolean;
+  // Tayra: head down and running, both horns ready, and the void has her
+  charge?: boolean;
+  horns?: boolean;
+  titan?: boolean;
   // champion screen: look at the camera
   portrait?: boolean;
 };

@@ -15,7 +15,7 @@ const TEAM = ["#35e2c4", "#ff5a4e"];
 
 export function createHud(world: World, me: Unit, onCast: (key: Key) => void) {
   const c = champion(me.champion!);
-  $("slots").innerHTML = `<div class="slot passive" data-slot="passive"><button data-k="passive" aria-label="Passive: ${c.passive.name}">${icon(`${c.id}-passive`)}</button>${c.id === "oru" ? `<div class="pips"><i></i><i></i><i></i></div>` : ""}</div>`
+  $("slots").innerHTML = `<div class="slot passive" data-slot="passive"><button data-k="passive" aria-label="Passive: ${c.passive.name}">${icon(`${c.id}-passive`)}</button>${c.id === "oru" || c.id === "tayra" ? `<div class="pips"><i></i><i></i><i></i></div>` : ""}</div>`
     + KEYS.map((k) => `<div class="slot" data-slot="${k}"><button data-k="${k}" aria-label="${k.toUpperCase()}: ${c.abilities[k].name}">${icon(`${c.id}-${k}`)}<span class="wait" hidden></span>${k === "r" ? `<span class="shut">${G.lock}</span>` : ""}</button>${k === "e" && c.id === "tiffany" ? `<div class="pips"><i></i><i></i><i></i></div>` : ""}<kbd>${k.toUpperCase()}</kbd></div>`).join("");
   const all = [...$("slots").querySelectorAll<HTMLElement>(".slot")], twoHalves = all.filter((el) => el.dataset.slot !== "r"), pips = [...$("slots").querySelectorAll(".pips i")];
   const slots = Object.fromEntries(KEYS.map((k) => [k, all.find((el) => el.dataset.slot === k)!])) as Record<Key, HTMLElement>, waiting: Partial<Record<Key, boolean>> = {};
@@ -138,7 +138,7 @@ export function createHud(world: World, me: Unit, onCast: (key: Key) => void) {
         slot.classList.toggle("dry", me.mana < costOf(me, k));
         slot.classList.toggle("aim", aiming === k);
       }
-      pips.forEach((p, i) => p.classList.toggle("on", (me.champion === "tiffany" ? me.rhythm : me.hits) > i));
+      pips.forEach((p, i) => p.classList.toggle("on", (me.champion === "tiffany" ? me.rhythm : me.champion === "tayra" ? me.chew.count : me.hits) > i));
       drawMap();
     },
   };

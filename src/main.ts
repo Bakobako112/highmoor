@@ -103,7 +103,7 @@ function show(id: string) {
   if (!models.has(id)) { const rig = RIGS[id](); rig.root.position.set(0, 0, -1.5); rig.root.rotation.y = -Math.PI / 2 - 0.12; models.set(id, rig); }
   for (const [key, rig] of models) if (key === id) stage.scene.add(rig.root); else stage.scene.remove(rig.root);
 }
-const VOICES: Record<string, () => void> = { oru: sound.toll, maren: sound.fire, zella: sound.eclipse, jessie: sound.howl, wanderer: sound.miracle, mimi: sound.ruff, laura: sound.momentum, tiffany: sound.entrance, marten: sound.growl, alina: sound.wish };
+const VOICES: Record<string, () => void> = { oru: sound.toll, maren: sound.fire, zella: sound.eclipse, jessie: sound.howl, wanderer: sound.miracle, mimi: sound.ruff, laura: sound.momentum, tiffany: sound.entrance, marten: sound.growl, tayra: sound.bellow, alina: sound.wish };
 $("picks").innerHTML = CHAMPIONS.map((c) => `<button data-id="${c.id}"><img src="${card(c.id)}" alt=""><span>${c.name}</span></button>`).join("");
 $("picks").addEventListener("click", (e) => { const id = (e.target as HTMLElement).closest("button")?.dataset.id; if (id) { startAudio(); show(id); void bring(id); VOICES[id]?.(); } });
 show(picked);
@@ -168,6 +168,7 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) pause
 
 // where the camera stands on the champion screen: wide screens, then phones
 const VIEWS: Record<string, { far: number; high: number; look: number }[]> = {
+  tayra: [{ far: 8.2, high: 1.7, look: 1.42 }, { far: 13, high: 1.6, look: 0.2 }],
   marten: [{ far: 6.4, high: 1.5, look: 1.32 }, { far: 9.8, high: 1.4, look: 0.42 }],
   tiffany: [{ far: 6.0, high: 1.75, look: 1.5 }, { far: 9.2, high: 1.6, look: 0.55 }],
   laura: [{ far: 5.7, high: 1.75, look: 1.62 }, { far: 8.8, high: 1.6, look: 0.6 }],
@@ -211,7 +212,7 @@ requestAnimationFrame(frame);
 
 // your art is up already, the people walk in while you read. whoever you look at comes first, the others one by one, the
 // lightest first, so Play opens after the fourth and not after everybody
-const QUEUE = ["maren", "marten", "zella", "alina", "laura", "wanderer", "mimi", "tiffany", "jessie"];
+const QUEUE = ["tayra", "maren", "marten", "zella", "alina", "laura", "wanderer", "mimi", "tiffany", "jessie"];
 async function bring(id: string) {
   if (ready.has(id) || asked.has(id)) return;
   asked.add(id);

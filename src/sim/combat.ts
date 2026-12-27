@@ -1,4 +1,5 @@
 import { caught, hunting, smell, STALK } from "./champions/marten";
+import { shrink, TENACITY } from "./champions/tayra";
 import { GOWN, VANITY } from "./champions/tiffany";
 import { CROWN, CUP, FOX, has, HOOK, KIND, MAUL, MIRROR, NETTLE, RIBBON, SICKLE, STONE, THIRD, THORNS } from "./items";
 import { dist, stoneBetween } from "./map";
@@ -35,8 +36,12 @@ export function later(world: World, seconds: number, run: (world: World) => void
   world.timers.push({ at: world.time + seconds, run });
 }
 
+// the void doesn't hold still for long
+const tough = (world: World, unit: Unit) => (unit.titan && unit.titan.until > world.time ? 1 - TENACITY : 1);
+
 export function slow(world: World, unit: Unit, amount: number, seconds: number) {
   if (unit.kind === "watchfire" || unit.steadyUntil > world.time) return;
+  seconds *= tough(world, unit);
   const current = unit.slow.until > world.time ? unit.slow.amount : 0;
   unit.slow = { amount: Math.max(current, amount), until: Math.max(unit.slow.until, world.time + seconds) };
 }
@@ -49,7 +54,7 @@ export function interrupt(world: World, unit: Unit) {
 
 export function stun(world: World, unit: Unit, seconds: number) {
   if (unit.kind === "watchfire") return;
-  unit.stunUntil = Math.max(unit.stunUntil, world.time + seconds);
+  unit.stunUntil = Math.max(unit.stunUntil, world.time + seconds * tough(world, unit));
   interrupt(world, unit);
   unit.windup = null;
 }
@@ -57,7 +62,7 @@ export function stun(world: World, unit: Unit, seconds: number) {
 /** Feet stuck to the ground. They can still fight. */
 export function root(world: World, unit: Unit, seconds: number) {
   if (unit.kind === "watchfire" || unit.dead) return;
-  unit.rootUntil = Math.max(unit.rootUntil, world.time + seconds);
+  unit.rootUntil = Math.max(unit.rootUntil, world.time + seconds * tough(world, unit));
   unit.dash = null;
   world.events.push({ type: "rooted", unit: unit.id });
 }
@@ -107,7 +112,7 @@ export function dash(world: World, unit: Unit, to: Vec, speed: number) {
 }
 
 // what a spell looks like on its way back, if it wasn't something that flies
-const ECHO: Record<string, Projectile["look"]> = { alina: "star", zella: "crescent", jessie: "werewolf", wanderer: "miracle", maren: "ember", oru: "toll", mimi: "paw", laura: "lance", tiffany: "heel", marten: "claws" };
+const ECHO: Record<string, Projectile["look"]> = { alina: "star", zella: "crescent", jessie: "werewolf", wanderer: "miracle", maren: "ember", oru: "toll", mimi: "paw", laura: "lance", tiffany: "heel", marten: "claws", tayra: "horns" };
 const ECHO_PART = 0.7;
 
 /** Rainbow Ruff: true if this spell did nothing, because the target's shield took it. */
@@ -244,7 +249,9 @@ function die(world: World, unit: Unit, killer: Unit) {
   unit.garden.until = 0;
   unit.casting = unit.windup = unit.dash = unit.burn = unit.starburn = unit.mark = unit.scorch = unit.gloom = unit.eclipsed = unit.shadow = unit.dragonfire = unit.haunted = unit.guard = unit.foxfire = unit.vulnerable = unit.sheer = unit.drag = unit.crimson = null;
   unit.gown.until = unit.rhythm = unit.rake = unit.stalk = unit.awayUntil = 0;
-  unit.cling = unit.prowl = null;
+  unit.cling = unit.prowl = unit.carapace = unit.charge = null;
+  unit.horns = unit.chew.count = 0;
+  shrink(unit);
   unit.ruffUntil = unit.dreamUntil = unit.overdrive.until = 0;
   unit.paws = { target: 0, count: 0 };
   unit.ap -= unit.motion.ap;

@@ -23,7 +23,7 @@ export function createAi(team: Team, skill: Skill, slot = 0) {
     const ours = heroesOf(world, team), theirs = heroesOf(world, team === 0 ? 1 : 0).filter((u) => !u.dead && canSee(world, ours[slot], u));
     const me = ours[slot];
     if (canShop(world, me)) { while (buyNext(world, me)); shopping = false; }
-    if (me.dead || me.casting || me.dash) return;
+    if (me.dead || me.casting || me.dash || me.charge) return;
     // the closest one, or a weaker one a bit further away
     const foe = theirs.sort((a, b) => dist(me.pos, a.pos) + (a.hp / a.maxHp) * 4 - dist(me.pos, b.pos) - (b.hp / b.maxHp) * 4)[0] as Unit | undefined;
     const theirFire = fireOf(world, team === 0 ? 1 : 0);

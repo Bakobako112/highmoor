@@ -66,6 +66,14 @@ export function slide(from: number, to: number, volume: number, seconds: number,
 }
 
 export const sound = {
+  bellow: () => { slide(120, 62, 0.6, 1.5, "sawtooth", 210); slide(182, 88, 0.3, 1.3, "sawtooth", 330); noiseHit(170, 0.7, 1.2, "lowpass", 0.6); },
+  gore: () => { noiseHit(200, 0.95, 0.3, "lowpass", 0.4); slide(900, 160, 0.2, 0.22, "sawtooth", 1400); bell(131, 0.3, 0.9); },
+  chomp: () => { noiseHit(1500, 0.5, 0.05); setTimeout(() => { noiseHit(240, 0.9, 0.16, "lowpass", 0.6); noiseHit(2100, 0.35, 0.06); }, 70); slide(300, 70, 0.25, 0.3, "sine"); },
+  shell: () => { [0, 60, 110].forEach((d) => setTimeout(() => noiseHit(420 + d * 3, 0.55, 0.12), d)); bell(98, 0.35, 1.6); },
+  erupt: () => { noiseHit(150, 1, 0.8, "lowpass", 0.35); noiseHit(1300, 0.45, 0.4, "bandpass", 0.3); slide(260, 38, 0.45, 0.6, "sawtooth", 500); },
+  hooves: () => { for (let i = 0; i < 7; i++) setTimeout(() => noiseHit(130 + (i % 2) * 40, 0.75, 0.09, "lowpass", 0.7), i * 78); noiseHit(420, 0.3, 0.6, "bandpass", 2.2); },
+  crash: () => { noiseHit(120, 1, 0.55, "lowpass", 0.3); noiseHit(1900, 0.4, 0.3, "bandpass", 0.4); bell(82, 0.5, 1.4); },
+  extinction: () => { [41, 55, 82].forEach((f, i) => setTimeout(() => bell(f, 0.7, 3), i * 120)); slide(46, 150, 0.45, 1.5, "sawtooth", 400); noiseHit(240, 0.8, 1.6, "bandpass", 3); setTimeout(() => { slide(130, 52, 0.7, 1.7, "sawtooth", 260); noiseHit(150, 0.9, 1.3, "lowpass", 0.5); }, 330); },
   growl: () => { slide(95, 58, 0.5, 0.9, "sawtooth", 260); noiseHit(260, 0.5, 0.8, "bandpass", 0.7); slide(130, 72, 0.25, 0.7, "sawtooth", 400); },
   rake: (second: boolean) => { noiseHit(second ? 2300 : 3000, 0.4, 0.14, "bandpass", 0.35); noiseHit(700, 0.35, 0.16, "bandpass", 0.5); if (second) slide(420, 160, 0.14, 0.14, "sawtooth"); },
   leap: () => { noiseHit(520, 0.35, 0.32, "bandpass", 2.6); },

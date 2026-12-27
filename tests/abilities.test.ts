@@ -155,7 +155,7 @@ describe("rules", () => {
   });
 
   it("ability text works at every level", () => {
-    for (const id of ["oru", "maren", "alina", "zella", "jessie", "wanderer", "mimi", "laura", "tiffany", "marten"]) for (const a of Object.values(champion(id).abilities)) for (let l = 1; l <= 8; l++) {
+    for (const id of ["oru", "maren", "alina", "zella", "jessie", "wanderer", "mimi", "laura", "tiffany", "marten", "tayra"]) for (const a of Object.values(champion(id).abilities)) for (let l = 1; l <= 8; l++) {
       expect(a.text(l)).not.toMatch(/NaN|undefined/);
       expect(a.cooldown(l)).toBeGreaterThan(2);
     }

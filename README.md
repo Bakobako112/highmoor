@@ -2,12 +2,13 @@
 
 **Play it: [highmoor.vercel.app](https://highmoor.vercel.app)**
 
-[![Marten on the champion screen](public/share.jpg)](https://highmoor.vercel.app)
+[![Tayra on the champion screen](public/share.jpg)](https://highmoor.vercel.app)
 
 A 3D arena game for the browser. Two watchfires stand on a moor at dusk. Lead your lanterns down the road with a friend at your side, beat the other two champions and put their fire out.
 
 ## Champions
 
+- **Tayra, The Void Buffalo.** Juggernaut. Eats a little of everybody she fights, carries people into standing stones, and lets the void out.
 - **Marten, The Midnight Hunter.** Assassin. A marten with two tails who climbs standing stones and looks for whoever walked off alone.
 - **Tiffany, The Empress of Elegance.** Burst mage. Throws crystal heels, opens storms of clothes, and ends every fight with a fashion show.
 - **Laura, The Motion Mage.** Tank mage. Steals motion, gives it away again, and throws everyone around her into the air.
@@ -60,7 +61,7 @@ Everything about an item is in that file: price, parts, numbers and text. The ic
 2. Give it a body:
    - **Monster:** copy `src/view/models/oru.ts`.
    - **Human:** copy `tools/maren.json`. It sets the face, body, skin, hair and colours. The clothes are in `tools/outfits`. Build it with `tools/build.sh`, then copy `buildMaren` in `src/view/models/people.ts`.
-   - **Spirit animal:** add one to `tools/beasts.py`. It melts simple shapes into a body, grows fur and gives it bones (`tools/sculpt.py`).
+   - **Spirit animal:** add one to `tools/beasts.py`. It melts simple shapes into a body, grows fur and gives it bones (`tools/sculpt.py`). Tayra has a file of her own, `tools/buffalo.py`.
    - **Your own 3D file:** a `.glb` made by an artist also works, if you have the right to use it.
 3. Add the new body to `RIGS` in `src/view/stage.ts`.
 4. Add five icons to `src/ui/icons.ts`. Draw an svg, or use the address of an image.
@@ -70,7 +71,7 @@ Only use art you made or have permission to use.
 
 ## Credits
 
-- Marten, Tiffany, Laura, Mimi, Lucia, Jessie, Zella and Alina: characters, abilities, splash art and icons by Sergi Avlokhashvili
+- Tayra, Marten, Tiffany, Laura, Mimi, Lucia, Jessie, Zella and Alina: characters, abilities, splash art and icons by Sergi Avlokhashvili
 - Human body, face shapes, skeleton, skin, eyes and hair: [MakeHuman](https://github.com/makehumancommunity/makehuman) (CC0)
 - Human movement: [CMU motion capture](http://mocap.cs.cmu.edu), converted by B. Hahne (free to use)
 - Sky and light: Spruit Sunrise from [Poly Haven](https://polyhaven.com) (CC0)

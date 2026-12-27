@@ -5,12 +5,12 @@ import * as THREE from "three";
 const NOISE = `
   float hair(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }`;
 
-export function growFur(model: THREE.Object3D, layers: number) {
+export function growFur(model: THREE.Object3D, layers: number, reach = 0.15, thick = 235) {
   const skins: THREE.SkinnedMesh[] = [], shells: THREE.SkinnedMesh[] = [], wind = { uTime: { value: 0 }, uPull: { value: new THREE.Vector3() }, uRim: { value: new THREE.Color("#8fb0e6") } };
   model.traverse((o) => { if (o instanceof THREE.SkinnedMesh && (o.material as THREE.Material).name.startsWith("fur")) skins.push(o); });
   for (const skin of skins) {
     // the file stores points in a smaller space, the bones know how much smaller
-    const size = skin.skeleton.boneInverses[0].getMaxScaleOnAxis(), tail = (skin.material as THREE.Material).name.includes("tail"), density = tail ? 125 : 235;
+    const size = skin.skeleton.boneInverses[0].getMaxScaleOnAxis(), tail = (skin.material as THREE.Material).name.includes("tail"), density = tail ? 125 : thick;
     for (let i = 0; i <= layers; i++) {
       const h = i / layers, from = skin.material as THREE.MeshStandardMaterial, m = from.clone();
       m.side = THREE.FrontSide;
@@ -22,7 +22,7 @@ export function growFur(model: THREE.Object3D, layers: number) {
           vRest = position * ${size.toFixed(5)}; vRestN = objectNormal; vLong = _fur.w;
           vec3 lie = _fur.xyz * uH * uH * 1.15 + objectNormal * uH * (1. - uH * .35) + uPull * uH * uH;
           lie += vec3(sin(uTime * 1.9 + vRest.y * 9.), 0., cos(uTime * 1.6 + vRest.x * 8.)) * .07 * uH * uH;
-          transformed += lie * _fur.w * ${(0.15 / size).toFixed(6)};`);
+          transformed += lie * _fur.w * ${(reach / size).toFixed(6)};`);
         s.fragmentShader = `uniform float uH; uniform vec3 uRim; varying vec3 vRest, vRestN; varying float vLong;${NOISE}\n${s.fragmentShader}`.replace("#include <color_fragment>", `#include <color_fragment>
           vec3 cell = vRest * ${density.toFixed(1)}; cell += sin(cell.yzx * 1.31 + 1.7) * .55 + sin(cell.zxy * .47) * .8; vec3 id = floor(cell), f = fract(cell) - .5, up = normalize(vRestN);
           f -= up * dot(f, up); float r = hair(id), r2 = hair(id + 17.3), big = hair(floor(vRest * 46. + sin(vRest.yzx * 71.) * .6) + 3.1);
@@ -31,7 +31,7 @@ export function growFur(model: THREE.Object3D, layers: number) {
           .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
           totalEmissiveRadiance += uRim * (.16 + diffuseColor.rgb * 2.4) * pow(1. - abs(dot(normalize(vViewPosition), normalize(vNormal))), 2.) * uH * uH * .75;`);
       };
-      m.customProgramCacheKey = () => `fur${density}${size.toFixed(4)}`;
+      m.customProgramCacheKey = () => `fur${density}${reach}${size.toFixed(4)}`;
       if (i === 0) { skin.material = m; continue; }
       const shell = new THREE.SkinnedMesh(skin.geometry, m);
       shell.bind(skin.skeleton, skin.bindMatrix);

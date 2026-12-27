@@ -123,6 +123,14 @@ export type Unit = {
   deeper: number;
   cling: { stone: number; angle: number; until: number; hops: number } | null;
   prowl: { prey: number; rank: number; until: number; ping: number; done: boolean; again: number; used: boolean } | null;
+  // Tayra: her next hit uses both horns, how often she hit the same one, who she ate from, her shell, her charge, and the void
+  horns: number;
+  chew: { target: number; count: number };
+  meals: Map<number, number>;
+  fed: number;
+  carapace: { until: number; rank: number } | null;
+  charge: { way: Vec; left: number; rank: number; carry: number; hit: Set<number> } | null;
+  titan: { until: number; health: number; radius: number } | null;
   // nothing can touch them until then
   awayUntil: number;
   blessings: Blessing[];
@@ -186,7 +194,7 @@ export type Unit = {
 
 export type Projectile = {
   id: number;
-  look: "ember" | "spark" | "toll" | "bolt" | "star" | "crescent" | "sun" | "moon" | "werewolf" | "beast" | "spirit" | "miracle" | "petal" | "paw" | "pawshot" | "lance" | "ringlet" | "heel" | "pin" | "claws";
+  look: "ember" | "spark" | "toll" | "bolt" | "star" | "crescent" | "sun" | "moon" | "werewolf" | "beast" | "spirit" | "miracle" | "petal" | "paw" | "pawshot" | "lance" | "ringlet" | "heel" | "pin" | "claws" | "horns";
   team: Team;
   owner: number;
   pos: Vec;
@@ -299,6 +307,10 @@ export type GameEvent =
   | { type: "footprint"; unit: number; target: number }
   | { type: "flurry"; unit: number; target: number; seconds: number }
   | { type: "claw"; unit: number; target: number; last: boolean }
+  | { type: "gore" | "chomp" | "ram" | "crash"; unit: number; target: number }
+  | { type: "carapace" | "extinction"; unit: number; seconds: number }
+  | { type: "erupt"; unit: number; pos: Vec; radius: number }
+  | { type: "charge" | "calm"; unit: number }
   | { type: "bought" | "sold"; unit: number; item: string }
   | { type: "blocked"; unit: number }
   | { type: "braced"; unit: number }

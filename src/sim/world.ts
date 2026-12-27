@@ -4,6 +4,7 @@ import { DRAGON_SPEED, GUARD_MANA } from "./champions/jessie";
 import { chaseAttack, chaseReach, chaseSpeed, prowl } from "./champions/marten";
 import { PET, petBite } from "./champions/mimi";
 import { feelMotion } from "./champions/laura";
+import { ram, rumble } from "./champions/tayra";
 import { FLOWER_REACH, GARDEN_SPEED } from "./champions/wanderer";
 import { byId, canSee, canTarget, dash, DIM_SIGHT, enemiesOf, gainGold, gainXp, hurt, near, R_LEVEL, settle, softer, stun, wasTurned } from "./combat";
 import { BELL, FOG, has, START_GOLD } from "./items";
@@ -34,6 +35,7 @@ function makeUnit(world: World, kind: UnitKind, team: Team, pos: Vec, stats: Par
     slow: { amount: 0, until: 0 }, haste: { amount: 0, until: 0 }, steadyUntil: 0, stunUntil: 0, dash: null, burn: null, starburn: null,
     phase: null, scorch: null, gloom: null, eclipsed: null, dualUntil: 0, longUntil: 0, shadow: null, hiddenUntil: 0, revealedUntil: 0, dimUntil: 0, dimTo: DIM_SIGHT, brush: -1, loudUntil: 0,
     hunted: { target: 0, count: 0, until: 0, marked: 0 }, rake: 0, stalk: 0, deeper: 0, cling: null, prowl: null, awayUntil: 0,
+    horns: 0, chew: { target: 0, count: 0 }, meals: new Map(), fed: 0, carapace: null, charge: null, titan: null,
     dragonfire: null, haunted: null, biteReady: 0, guard: null, dragonUntil: 0,
     fragments: { count: 0, restore: 0, ready: 0 }, garden: { power: 0, until: 0 }, diedAt: -99, paws: { target: 0, count: 0 }, overdrive: { amount: 0, until: 0 }, ruffUntil: 0, dreamUntil: 0, vulnerable: null, petStun: 0, aside: null, rootUntil: 0, airUntil: 0, gown: { until: 0, ready: 0 }, rhythm: 0, sheer: null, drag: null, crimson: null, motion: { ap: 0, powerUntil: 0, less: 0, calmUntil: 0, ready: new Map(), seen: new Map() },
     blessings: [], mark: null, frenzy: { amount: 0, until: 0 }, bewitched: { by: 0, until: 0 }, feast: { total: 0, stacks: 0, until: 0 },
@@ -97,7 +99,7 @@ const again = (world: World, unit: Unit, key: Key) => champion(unit.champion!).a
 
 export function canCast(world: World, unit: Unit, key: Key) {
   const paid = again(world, unit, key) || (unit.cooldowns[key] <= world.time && unit.mana >= costOf(unit, key));
-  return !unit.dead && world.winner === null && unlocked(unit, key) && paid && unit.dragonUntil <= world.time && unit.stunUntil <= world.time && unit.awayUntil <= world.time && !unit.casting && !unit.dash && (!unit.cling || key === "e");
+  return !unit.dead && world.winner === null && unlocked(unit, key) && paid && unit.dragonUntil <= world.time && unit.stunUntil <= world.time && unit.awayUntil <= world.time && !unit.casting && !unit.dash && !unit.charge && (!unit.cling || key === "e");
 }
 
 export function cast(world: World, unit: Unit, key: Key, aim: Vec): boolean {
@@ -139,6 +141,7 @@ export function step(world: World, dt: number) {
     const before = unit.brush;
     unit.brush = unit.dead ? -1 : heatherAt(unit.pos);
     if (unit.champion === "marten") { prowl(world, unit, dt, before); settle(world); }
+    if (unit.champion === "tayra") { rumble(world, unit); settle(world); }
   }
   for (const unit of world.units) {
     if (unit.dead) { if (unit.kind === "champion" && world.time >= unit.respawnAt) respawn(world, unit); continue; }
@@ -273,6 +276,7 @@ function updateUnit(world: World, unit: Unit, dt: number) {
     }
   }
 
+  if (unit.charge) { ram(world, unit, dt); return; }
   if (unit.dash) {
     unit.pos.x += unit.dash.vx * dt;
     unit.pos.z += unit.dash.vz * dt;
@@ -489,7 +493,7 @@ function updatePets(world: World, dt: number) {
 }
 
 function pushApart(world: World) {
-  const list = world.units.filter((u) => !u.dead && !u.dash && !u.cling && u.awayUntil <= world.time && u.dragonUntil <= world.time);
+  const list = world.units.filter((u) => !u.dead && !u.dash && !u.charge && !u.cling && u.awayUntil <= world.time && u.dragonUntil <= world.time);
   for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
     const a = list[i], b = list[j];
     const min = (a.radius + b.radius) * 0.9, d = dist(a.pos, b.pos);

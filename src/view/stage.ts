@@ -7,13 +7,14 @@ import { createEffects, SHAPES } from "./effects";
 import { light, type Rig } from "./kit";
 import { buildAlina, buildJessie, buildLaura, buildMaren, buildMarten, buildMimi, buildTiffany, buildWanderer, buildZella, loadMotion } from "./models/people";
 import { buildOru } from "./models/oru";
+import { buildTayra } from "./models/tayra";
 import { HDRLoader } from "three/examples/jsm/loaders/HDRLoader.js";
 import { buildMoor } from "./moor";
 import { loadTextures } from "./surface";
 
-export const RIGS: Record<string, () => Rig> = { marten: buildMarten, tiffany: buildTiffany, laura: buildLaura, mimi: buildMimi, wanderer: buildWanderer, jessie: buildJessie, zella: buildZella, alina: buildAlina, maren: buildMaren, oru: buildOru };
+export const RIGS: Record<string, () => Rig> = { tayra: buildTayra, marten: buildMarten, tiffany: buildTiffany, laura: buildLaura, mimi: buildMimi, wanderer: buildWanderer, jessie: buildJessie, zella: buildZella, alina: buildAlina, maren: buildMaren, oru: buildOru };
 
-export const PEOPLE = ["marten", "tiffany", "laura", "mimi", "wanderer", "jessie", "zella", "alina", "maren"];
+export const PEOPLE = ["tayra", "marten", "tiffany", "laura", "mimi", "wanderer", "jessie", "zella", "alina", "maren"];
 
 export async function createStage(canvas: HTMLCanvasElement) {
   const [sky] = await Promise.all([new HDRLoader().loadAsync("light/spruit_sunrise_1k.hdr"), loadTextures(), loadMotion()]);

@@ -56,7 +56,7 @@ export const tiffany: Champion = {
     "She has come to the moor for her last show. The lighting is terrible, the audience is armed, and she has never been late for a finale.",
   ],
   stats: { maxHp: 430, damage: 52, range: far(525), attackEvery: 1.55, speed: 6.1, armor: 16, magicResist: 27, hpRegen: 5.5, maxMana: 400, manaRegen: 8, radius: 0.75, ranged: true },
-  growth: { maxHp: 55, maxMana: 36, hpRegen: 0.55, manaRegen: 0.9, damage: 3, attackSpeed: 0.02, armor: 3, magicResist: 1.2, ap: 0 },
+  growth: { maxHp: 61, maxMana: 36, hpRegen: 0.55, manaRegen: 0.9, damage: 3, attackSpeed: 0.02, armor: 3, magicResist: 1.2, ap: 0 },
   passive: { name: "Couture Protection", text: "Her spells do 20% of her ability power as extra damage. A hit that would kill her wakes her gown instead: she takes 70% less damage for 20 seconds. Once every 180 seconds." },
   abilities: {
     q: {

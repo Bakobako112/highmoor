@@ -30,6 +30,13 @@ export async function loadPerson(name: string, progress: (part: number) => void)
   people.set(name, g.scene);
 }
 
+/** A copy of somebody who doesn't move like a person. */
+export function creature(name: string) {
+  const model = clone(people.get(name)!), bones: Record<string, THREE.Bone> = {};
+  model.traverse((o) => { if ((o as THREE.Bone).isBone) bones[o.name] = o as THREE.Bone; });
+  return { model, bones };
+}
+
 function prepare(root: THREE.Object3D) {
   root.traverse((o) => {
     if (!(o instanceof THREE.SkinnedMesh)) return;
